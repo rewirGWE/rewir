@@ -66,7 +66,17 @@ async function who(req) {
   if (!pid) return null;
   return await get("p/" + pid);
 }
-const pub = p => ({ pid: p.pid, nick: p.nick, icon: p.icon });
+/* v192: profil gracza – styl jazdy, rower, rejon, bike park (tekst; żadnej lokalizacji) */
+const STYLES = ["dh", "enduro", "trail", "xc", "dirt", "pieszo"];
+function setProf(p, b) {
+  if (typeof b.st === "string") p.st = STYLES.includes(b.st) ? b.st : "";
+  if (typeof b.bk === "string") p.bk = clean(b.bk, 40);
+  if (typeof b.rg === "string") p.rg = clean(b.rg, 40);
+  if (typeof b.bp === "string") p.bp = clean(b.bp, 40);
+  return p;
+}
+const profOf = p => { const o = {}; for (const k of ["st", "bk", "rg", "bp"]) if (p[k]) o[k] = p[k]; return o; };
+const pub = p => ({ pid: p.pid, nick: p.nick, icon: p.icon, ...profOf(p) });
 
 function sortTimes(lb, me) {
   const a = Object.entries(lb.times || {}).map(([pid, x]) => ({ pid, ...x })).sort((x, y) => x.t - y.t || x.d - y.d);
@@ -118,7 +128,7 @@ const routes = {
     const b = await body(req), nick = clean(b.nick, 20);
     if (nick.length < 2) return err("Ksywka musi mieć co najmniej 2 znaki.");
     const icon = ICONS.includes(b.icon) ? b.icon : ICONS[Math.floor(Math.random() * ICONS.length)];
-    const key = newKey(), pid = rnd(10), p = { pid, nick, icon, created: Date.now() };
+    const key = newKey(), pid = rnd(10), p = setProf({ pid, nick, icon, created: Date.now() }, b);
     await put("p/" + pid, p); await put("k/" + (await sha(key)), pid);
     return json({ ...pub(p), key });
   },
@@ -135,6 +145,7 @@ const routes = {
     const b = await body(req), nick = clean(b.nick, 20);
     if (nick.length >= 2) me.nick = nick;
     if (ICONS.includes(b.icon)) me.icon = b.icon;
+    setProf(me, b);
     await put("p/" + me.pid, me); return json(pub(me));
   },
   "GET me": async (req, ip, me) => me ? json(pub(me)) : err("Brak lub zły kod gracza.", 401),
@@ -287,7 +298,7 @@ async function canChat(from, to, reading) {
 async function friendsOf(me) {
   const fr = Object.keys((await get("f/" + me.pid)) || {}), now = Date.now();
   const rows = await Promise.all(fr.map(async pid => { const [p, s] = await Promise.all([get("p/" + pid), get("s/" + pid)]);
-    return p ? { code: pid, n: p.nick, i: p.icon, seen: s ? s.t : 0, online: !!(s && now - s.t < ONLINE) } : null; }));
+    return p ? { code: pid, n: p.nick, i: p.icon, ...profOf(p), seen: s ? s.t : 0, online: !!(s && now - s.t < ONLINE) } : null; }));
   return { code: me.pid, friends: rows.filter(Boolean).sort((a, b) => (b.online - a.online) || (b.seen - a.seen)) };
 }
 
@@ -649,7 +660,7 @@ routes["GET licencja"] = async (req, ip) => {
 /* ---------- filtr wulgaryzmów (PL + najczęstsze EN), odporny na „k*rwa”, „kurrrwa”, „ku.rwa”, „qrwa”, „h00j” ---------- */
 const BADW = ["kurw", "qrw", "chuj", "huj", "jeban", "jebac", "jebie", "jebi", "jebn", "zajeb", "wyjeb", "przyjeb", "odjeb", "pojeb", "rozjeb",
   "pierdol", "pierdal", "spierd", "wypierd", "pizd", "kutas", "fiut", "cwel", "ciota", "dziwk", "szmat", "suka", "sukinsyn", "debil", "kretyn", "ruchac", "ruchan",
-  "fuck", "shit", "bitch", "cunt", "nigg", "faggot", "whore", "hitler", "nazi"];
+  "fuck", "shit", "bitch", "cunt", "nigger", "nigga", "faggot", "whore", "slut", "twat", "wanker", "asshole", "bastard", "retard", "motherf", "pussy", "hitler", "nazi"];
 const SAFE = ["debiut"];   // słowa, które zawierają „zakazany” rdzeń, a są niewinne
 function normTxt(s) {
   const map = { "ą": "a", "ć": "c", "ę": "e", "ł": "l", "ń": "n", "ó": "o", "ś": "s", "ź": "z", "ż": "z", "0": "o", "1": "i", "!": "i", "3": "e", "4": "a", "@": "a", "5": "s", "$": "s", "7": "t", "8": "b", "v": "w", "x": "ks" };
@@ -682,7 +693,7 @@ function guard(name, reject, maskF, fix) {
     return orig(new Request(req.url, { method: req.method, headers: req.headers, body: JSON.stringify(o) }), ip, me, arg);
   };
 }
-guard("POST register", ["nick"]); guard("POST profile", ["nick"]);
+guard("POST register", ["nick", "bk", "rg", "bp"]); guard("POST profile", ["nick", "bk", "rg", "bp"]);
 guard("POST track", ["name"]); guard("POST group", ["name", "place"]);
 guard("POST chat", null, ["x"]);
 guard("POST village", null, null, { name: "Wioska" }); guard("POST myvillage", null, null, { name: "Wioska" });
@@ -870,6 +881,8 @@ export default async (req, context) => {
     m = u.pathname.match(/^\/z\/([A-Za-z0-9]{4,12})\/?$/);
     if (m) return Response.redirect(new URL("/#z=" + m[1], req.url).href, 302);
     m = u.pathname.match(/^\/api\/([a-z]+)(?:\/([A-Za-z0-9_.-]+))?(?:\/([a-z]+))?\/?$/);
+    const fk = m && !m[2] && !m[3] && FAST[req.method + " " + m[1]];
+    if (fk) return await fk(req, ip, u);
     const h = m && routes[req.method + " " + m[1] + (m[3] ? " " + m[3] : "")];
     if (!h) return err("Nieznany adres.", 404);
     await loadHid();
@@ -879,3 +892,511 @@ export default async (req, context) => {
     return err(e && e.status ? e.message : "Błąd serwera. Spróbuj za chwilę.", (e && e.status) || 500);
   }
 };
+
+/* ---------- v225: prywatne ligi ekip i bike parków ---------- */
+const LG_MAX = 30, LG_PTS = [25, 20, 16, 13, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1];
+const normLg = x => String(x || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6);
+async function myLg(pid, code, add) { const a = (await get("pl/" + pid)) || []; const b = add ? [code, ...a.filter(x => x !== code)] : a.filter(x => x !== code); await put("pl/" + pid, b.slice(0, 20)); }
+function lgCur(L, now) { const R = L.R || []; return R.find(r => now >= r.t0 && now <= r.t1) || null; }
+async function lgView(L, me, wt = true) {
+  const now = Date.now(), R = L.R || [], pts = {}, rounds = [];
+  for (const r of R) {
+    const res = (await get("lgr/" + L.code + "/" + r.id)) || {};
+    const rows = Object.entries(res).filter(([pid]) => L.m[pid]).map(([pid, x]) => ({ pid, n: showN(pid, L.m[pid].n), i: L.m[pid].i, t: x.t, sp: x.sp || null, at: x.at }))
+      .sort((a, b) => a.t - b.t);
+    rows.forEach((x, k) => { pts[x.pid] = (pts[x.pid] || 0) + (LG_PTS[k] || 0); });
+    const live = now >= r.t0 && now <= r.t1;
+    rounds.push({ id: r.id, rid: r.rid, name: r.name, len: r.len, drop: r.drop, t0: r.t0, t1: r.t1, live, done: now > r.t1,
+      rows: rows.map(x => ({ n: x.n, i: x.i, t: x.t, me: !!(me && x.pid === me.pid), sp: live ? x.sp : null })) });
+  }
+  const table = Object.entries(L.m).map(([pid, m]) => ({ n: m.n, i: m.i, p: pts[pid] || 0, me: !!(me && pid === me.pid) })).sort((a, b) => b.p - a.p || (a.n < b.n ? -1 : 1));
+  const tr = wt && rounds.length ? await get("t/" + rounds[rounds.length - 1].rid) : null;
+  return { code: L.code, name: L.name, owner: !!(me && L.owner === me.pid), member: !!(me && L.m[me.pid]), n: Object.keys(L.m).length, max: LG_MAX, now,
+    rounds, table, track: tr ? { rid: tr.rid, name: tr.name, len: tr.len, drop: tr.drop, wps: tr.wps } : null };
+}
+routes["POST league"] = async (req, ip, me) => {
+  if (!me) return err("Dołącz do gry online, żeby założyć ligę.", 401);
+  if (limited("lg:" + me.pid, 10, 86400e3)) return err("Za dużo lig jednego dnia.", 429);
+  const b = await body(req), name = clean(b.name, 40);
+  if (name.length < 3) return err("Nazwa ligi musi mieć co najmniej 3 znaki.");
+  const rid = +b.rid, tr = await get("t/" + rid); if (!tr) return err("Najpierw opublikuj trasę.", 404);
+  const days = [2, 3, 7, 14].includes(+b.days) ? +b.days : 7;
+  let code = ""; for (let i = 0; i < 6; i++) { code = rnd(6); if (!(await get("lg/" + code))) break; }
+  const t0 = Date.now(), L = { code, name, owner: me.pid, created: t0, m: { [me.pid]: { n: me.nick, i: me.icon, j: t0 } }, R: [{ id: 1, rid, name: tr.name, len: tr.len, drop: tr.drop, t0, t1: t0 + days * 864e5 }] };
+  await put("lg/" + code, L); await myLg(me.pid, code, 1);
+  return json({ ...(await lgView(L, me)), url: new URL("/#lg=" + code, req.url).href });
+};
+routes["GET league"] = async (req, ip, me, arg) => {
+  const L = await get("lg/" + normLg(arg)); if (!L) return err("Nie ma takiej ligi. Sprawdź kod.", 404);
+  return json(await lgView(L, me, new URL(req.url).searchParams.get("t") === "1"));
+};
+routes["GET leagues"] = async (req, ip, me) => {
+  if (!me) return json({ list: [] });
+  const out = [];
+  for (const code of (await get("pl/" + me.pid)) || []) { const L = await get("lg/" + code); if (!L || !L.m[me.pid]) continue; const r = lgCur(L, Date.now()); out.push({ code, name: L.name, n: Object.keys(L.m).length, round: r ? { id: r.id, rid: r.rid, name: r.name, t1: r.t1 } : null }); }
+  return json({ list: out });
+};
+routes["POST league join"] = async (req, ip, me, arg) => {
+  if (!me) return err("Dołącz do gry online, żeby wejść do ligi.", 401);
+  if (limited("lj:" + me.pid, 30, 3600e3)) return err("Za dużo prób.", 429);
+  const L = await get("lg/" + normLg(arg)); if (!L) return err("Nie ma takiej ligi. Sprawdź kod.", 404);
+  if (!L.m[me.pid]) { if (Object.keys(L.m).length >= LG_MAX) return err("Liga jest pełna (" + LG_MAX + " osób).", 409); L.m[me.pid] = { n: me.nick, i: me.icon, j: Date.now() }; await put("lg/" + L.code, L); }
+  await myLg(me.pid, L.code, 1);
+  return json(await lgView(L, me));
+};
+routes["POST league leave"] = async (req, ip, me, arg) => {
+  if (!me) return err("Brak lub zły kod gracza.", 401);
+  const L = await get("lg/" + normLg(arg)); if (!L) return err("Nie ma takiej ligi.", 404);
+  delete L.m[me.pid]; await myLg(me.pid, L.code, 0);
+  const left = Object.keys(L.m); if (!left.length) { await del("lg/" + L.code).catch(() => {}); return json({ ok: true }); }
+  if (L.owner === me.pid) L.owner = left[0]; await put("lg/" + L.code, L); return json({ ok: true });
+};
+routes["POST league round"] = async (req, ip, me, arg) => {
+  if (!me) return err("Brak lub zły kod gracza.", 401);
+  const L = await get("lg/" + normLg(arg)); if (!L) return err("Nie ma takiej ligi.", 404);
+  if (L.owner !== me.pid) return err("Nową rundę dodaje założyciel ligi.", 403);
+  if ((L.R || []).length >= 30) return err("Liga ma już 30 rund.", 409);
+  const b = await body(req), rid = +b.rid, tr = await get("t/" + rid); if (!tr) return err("Najpierw opublikuj trasę.", 404);
+  const days = [2, 3, 7, 14].includes(+b.days) ? +b.days : 7, now = Date.now();
+  (L.R || []).forEach(r => { if (r.t1 >= now) r.t1 = now - 1; });
+  const id = ((L.R || []).reduce((a, r) => Math.max(a, r.id), 0)) + 1;
+  L.R = [...(L.R || []), { id, rid, name: tr.name, len: tr.len, drop: tr.drop, t0: now, t1: now + days * 864e5 }];
+  await put("lg/" + L.code, L); return json(await lgView(L, me));
+};
+routes["POST league run"] = async (req, ip, me, arg) => {
+  if (!me) return err("Brak lub zły kod gracza.", 401);
+  if (limited("lr:" + me.pid, 60, 3600e3)) return err("Za dużo przejazdów naraz.", 429);
+  const L = await get("lg/" + normLg(arg)); if (!L) return err("Nie ma takiej ligi.", 404);
+  if (!L.m[me.pid]) return err("Nie jesteś w tej lidze.", 403);
+  // przejazd bez zasięgu wysyła się później: liczy się chwila przejazdu (najpóźniej dobę po końcu rundy)
+  const b = await body(req), now = Date.now(), at = fin(+b.at) && +b.at <= now + 60e3 ? +b.at : now;
+  const r = (L.R || []).find(x => at >= x.t0 && at <= x.t1 && now - x.t1 < 864e5); if (!r) return err("Runda ligi jest zamknięta.", 409);
+  if (+b.rid !== r.rid) return err("To nie jest trasa tej rundy.", 409);
+  const tr = await get("t/" + r.rid); if (!tr) return err("Nie ma trasy rundy.", 404);
+  const run = { t: +b.t, max: +b.max || 0, vtop: +b.vtop || 0 }, bad = check(tr, run);
+  if (bad.time) return err("Czas odrzucony: " + bad.time + ".", 422);
+  const sp = Array.isArray(b.sp) && b.sp.length === 51 && b.sp.every(x => fin(+x)) ? b.sp.map(x => Math.round(+x * 10) / 10) : null;
+  const key = "lgr/" + L.code + "/" + r.id, res = (await get(key)) || {}, old = res[me.pid];
+  const better = !old || run.t < old.t;
+  if (better) {
+    const nt = Math.round(run.t * 10) / 10, oldT = old ? old.t : Infinity;
+    res[me.pid] = { t: nt, sp, at: Date.now() }; await put(key, res);
+    // powiadom tych, których ten przejazd wyprzedził
+    for (const [pid, x] of Object.entries(res)) if (pid !== me.pid && L.m[pid] && x.t > nt && x.t <= oldT)
+      await notify(pid, "rekord", { title: "🏁 " + L.name, body: showN(me.pid, me.nick) + " wyprzedził Cię w rundzie na „" + r.name + "”: " + fmtS(nt) + ".", url: "/#lg=" + L.code, tag: "lg" + L.code });
+  }
+  const rows = Object.entries(res).filter(([pid]) => L.m[pid]).sort((a, b) => a[1].t - b[1].t), place = rows.findIndex(([pid]) => pid === me.pid) + 1;
+  return json({ ok: true, better, place, of: rows.length, t: res[me.pid].t });
+};
+routes["GET league rnd"] = async (req, ip, me, arg) => {
+  if (!me) return err("Brak lub zły kod gracza.", 401);
+  if (limited("lgx:" + me.pid, 120, 3600e3)) return err("Za dużo zapytań naraz.", 429);
+  const L = await get("lg/" + normLg(arg)); if (!L) return err("Nie ma takiej ligi.", 404);
+  if (!L.m[me.pid]) return err("Nie jesteś w tej lidze.", 403);
+  const id = +new URL(req.url).searchParams.get("r"), r = (L.R || []).find(x => x.id === id); if (!r) return err("Nie ma takiej rundy.", 404);
+  const res = (await get("lgr/" + L.code + "/" + r.id)) || {};
+  const rows = Object.entries(res).filter(([pid]) => L.m[pid]).map(([pid, x]) => ({ n: showN(pid, L.m[pid].n), i: L.m[pid].i, t: x.t, sp: x.sp || null, me: pid === me.pid })).sort((p, q) => p.t - q.t);
+  return json({ id: r.id, rid: r.rid, name: r.name, len: r.len, rows });
+};
+/* ---------- v229: stan trasy od jeżdżących (gotowe przyciski, bez wolnego tekstu i bez lokalizacji) ---------- */
+const CD_C = ["dry", "tacky", "wet", "mud", "ice", "snow"], CD_H = ["tree", "damage", "closed", "work", "water", "clear"];
+export function condView(L, me, now) {
+  const cs = L.filter(x => x.c && now - x.t < 48 * 36e5), sc = {};
+  cs.forEach(x => { sc[x.c] = (sc[x.c] || 0) + Math.exp(-(now - x.t) / 432e5); });
+  const cur = Object.keys(sc).sort((a, b) => sc[b] - sc[a])[0] || null;
+  const clr = Math.max(0, ...L.filter(x => (x.h || []).includes("clear")).map(x => x.t)), hz = {};
+  L.filter(x => now - x.t < 7 * 864e5 && x.t >= clr).forEach(x => (x.h || []).forEach(k => { if (k === "clear") return; const o = hz[k] || (hz[k] = { k, t: 0, n: 0 }); o.n++; if (x.t > o.t) o.t = x.t; }));
+  const lc = cs.find(x => x.c === cur) || null, mi = me ? L.find(x => x.p === me.pid) : null;
+  return { cur, n: cs.length, t: lc ? lc.t : null, last: lc ? { c: lc.c, t: lc.t, n: showN(lc.p, lc.n) } : null,
+    hz: Object.values(hz).sort((a, b) => b.t - a.t), mine: mi ? { c: mi.c, h: mi.h, t: mi.t } : null, now };
+}
+routes["POST cond"] = async (req, ip, me, arg) => {
+  if (!me) return err("Brak lub zły kod gracza.", 401);
+  if (!ridOk(+arg)) return err("Zła trasa.", 400);
+  if (limited("cd:" + me.pid, 30, 3600e3)) return err("Za dużo zgłoszeń naraz. Spróbuj za godzinę.", 429);
+  const b = await body(req), c = CD_C.includes(b.c) ? b.c : null;
+  let h = Array.isArray(b.h) ? [...new Set(b.h.filter(x => CD_H.includes(x)))].slice(0, 4) : [];
+  if (h.includes("clear")) h = ["clear"];
+  if (!c && !h.length) return err("Wybierz nawierzchnię albo przeszkodę.", 400);
+  const key = "cd/" + (+arg), now = Date.now(), L = ((await get(key)) || []).filter(x => now - x.t < 14 * 864e5 && x.p !== me.pid);
+  L.unshift({ p: me.pid, n: me.nick, c, h, t: now });
+  await put(key, L.slice(0, 40));
+  return json(condView(L, me, now));
+};
+routes["GET cond"] = async (req, ip, me, arg) => {
+  if (!ridOk(+arg)) return err("Zła trasa.", 400);
+  return json(condView((await get("cd/" + (+arg))) || [], me, Date.now()));
+};
+routes["GET conds"] = async (req, ip, me) => {
+  const ids = String(new URL(req.url).searchParams.get("r") || "").split(",").map(Number).filter(ridOk).slice(0, 30), now = Date.now(), m = {};
+  for (const id of ids) { const L = (await get("cd/" + id)) || []; if (!L.length) continue; const v = condView(L, null, now); if (v.cur || v.hz.length) { delete v.mine; delete v.now; m[id] = v; } }
+  return json({ m, now });
+};
+guard("POST league", ["name"]);
+
+/* usunięcie konta zabiera też gracza z lig */
+{
+  const oFg = routes["POST forget"];
+  routes["POST forget"] = async (req, ip, me, arg) => {
+    const res = await oFg(req, ip, me, arg);
+    try { if (me && res.status === 200) {
+      for (const code of (await get("pl/" + me.pid)) || []) {
+        const L = await get("lg/" + code); if (!L) continue;
+        for (const r of L.R || []) { const k = "lgr/" + code + "/" + r.id, x = await get(k); if (x && x[me.pid]) { delete x[me.pid]; await put(k, x); } }
+        delete L.m[me.pid]; const left = Object.keys(L.m);
+        if (!left.length) await del("lg/" + code).catch(() => {}); else { if (L.owner === me.pid) L.owner = left[0]; await put("lg/" + code, L); }
+      }
+      await del("pl/" + me.pid).catch(() => {});
+    } } catch { }
+    return res;
+  };
+}
+
+/* ---------- v231: dostawcy map i pogody z ustawień Netlify, zgłoszenia błędów ---------- */
+/* Wszystko tutaj działa bez zmian domyślnych: dopóki w Netlify nie ustawisz zmiennych, gra używa tych samych map i pogody co wcześniej. */
+const ENV = k => String((typeof process !== "undefined" && process.env && process.env[k]) || "").trim();
+const TILE_KINDS = ["topo", "osm", "sat", "mtb"];
+function tileCfg(kind) {
+  const P = "TILE_" + kind.toUpperCase() + "_", o = {};
+  const url = ENV(P + "URL");
+  if (kind === "mtb" && url.toLowerCase() === "off") return { off: 1 };
+  if (url && /^https:\/\/[^\s"'<>\\]+$/.test(url) && url.includes("{z}") && url.includes("{x}") && url.includes("{y}")) o.u = url.slice(0, 400);
+  const sub = ENV(P + "SUB"); if (sub && /^[a-z0-9]{1,4}(,[a-z0-9]{1,4}){0,7}$/i.test(sub)) o.s = sub.split(",");
+  const mz = parseInt(ENV(P + "MAXZ"), 10); if (mz >= 10 && mz <= 22) o.max = mz;
+  const at = clean(ENV(P + "ATTR"), 200); if (at) o.attr = at;
+  const dl = ENV(P + "OFFLINE"); if (dl === "1" || dl === "0") o.dl = +dl;
+  return Object.keys(o).length ? o : null;
+}
+const FAST = {};
+const FH = (extra) => Object.assign({}, H, extra || {});
+FAST["GET cfg"] = async () => {
+  const tiles = {}; for (const k of TILE_KINDS) { const c = tileCfg(k); if (c) tiles[k] = c; }
+  const o = { v: 1, tiles, wx: ENV("OPEN_METEO_KEY") ? "proxy" : "direct", log: ENV("LOG_OFF") === "1" ? 0 : 1 };
+  const ru = ENV("ROUTER_URL"); if (ru && /^https:\/\/[^\s"'<>\\?#]+$/.test(ru)) o.router = ru.replace(/\/+$/, "").slice(0, 300);
+  return new Response(JSON.stringify(o), { status: 200, headers: FH({ "cache-control": "no-cache", "netlify-cdn-cache-control": "public, max-age=300" }) });
+};
+
+/* pogoda przez serwer: klucz Open-Meteo (plan komercyjny) zostaje na serwerze, telefon wysyła pozycję zaokrągloną do ok. 1 km */
+const OM_HOSTS = ["api", "archive-api", "geocoding-api", "historical-forecast-api", "air-quality-api"];
+const r2 = x => { const v = parseFloat(x); return Number.isFinite(v) && Math.abs(v) <= 180 ? (Math.round(v * 100) / 100).toFixed(2) : null; };
+FAST["GET wx"] = async (req, ip, u) => {
+  const key = ENV("OPEN_METEO_KEY");
+  if (!key) return err("Pogoda przez serwer jest wyłączona (brak klucza Open-Meteo).", 404);
+  if (limited("wx:" + ip, 150, 600e3)) return err("Za dużo zapytań o pogodę. Spróbuj za kilka minut.", 429);
+  const h = u.searchParams.get("h") || "api", p = u.searchParams.get("p") || "";
+  const m = p.match(/^(\/v1\/[a-z_-]{2,30})\?([^#\s]{1,1500})$/);
+  if (!OM_HOSTS.includes(h) || !m) return err("Złe zapytanie o pogodę.");
+  const q = new URLSearchParams(m[2]);
+  q.delete("apikey");
+  for (const k of ["latitude", "longitude"]) {
+    const v = q.get(k); if (v == null) continue;
+    const a = v.split(",").slice(0, 20).map(r2); if (a.some(x => x == null)) return err("Złe współrzędne.");
+    q.set(k, a.join(","));
+  }
+  q.set("apikey", key);
+  const base = (ENV("OM_UPSTREAM") || "https://customer-{h}.open-meteo.com").replace("{h}", h);
+  const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 9000);
+  try {
+    const r = await fetch(base + m[1] + "?" + q.toString(), { signal: ctl.signal, headers: { "user-agent": "Rewir-serwer/1" } });
+    const txt = await r.text();
+    if (!r.ok) return new Response(JSON.stringify({ error: "Serwer pogody odpowiedział błędem " + r.status + "." }), { status: r.status === 429 ? 429 : 502, headers: H });
+    return new Response(txt, { status: 200, headers: FH({ "cache-control": "public, max-age=600", "netlify-cdn-cache-control": "public, durable, max-age=900, stale-while-revalidate=900", "netlify-vary": "query" }) });
+  } catch (e) {
+    return err("Serwer pogody nie odpowiada.", 504);
+  } finally { clearTimeout(tm); }
+};
+
+/* zgłoszenia błędów z telefonów: bez numeru gracza, ksywki, lokalizacji i adresu IP; jeden wpis na rodzaj błędu dziennie, z licznikiem */
+const LOG_MAX = 400, LOG_DAYS = 30;
+let logGC = "";
+const no204 = () => new Response(null, { status: 204, headers: H });
+const scrubSrv = s => String(s || "")
+  .replace(/[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}/gi, "[kod]")
+  .replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, "[email]")
+  .replace(/\d{7,}/g, "[liczba]")
+  .replace(/-?\d{1,3}\.\d{4,}/g, "[x]");
+FAST["POST log"] = async (req, ip) => {
+  if (ENV("LOG_OFF") === "1") return no204();
+  if (limited("log:" + ip, 40, 3600e3)) return no204();
+  let b; try { b = await body(req); } catch (e) { return no204(); }
+  const list = (Array.isArray(b.e) ? b.e : [b]).slice(0, 10);
+  const day = new Date().toISOString().slice(0, 10), k = "log/" + day;
+  const D = (await get(k)) || {};
+  let n = Object.keys(D).length, ch = 0;
+  for (const x of list) {
+    if (!x || typeof x !== "object") continue;
+    const m = clean(scrubSrv(x.m), 300); if (!m) continue;
+    const s = clean(scrubSrv(x.s), 160), v = clean(x.v, 12), kind = ["e", "r", "d"].includes(x.k) ? x.k : "e";
+    const id = (await sha(v + "|" + m + "|" + s)).slice(0, 16);
+    let E = D[id];
+    if (!E) {
+      if (n >= LOG_MAX) continue;
+      E = D[id] = { v, m, s, st: String(scrubSrv(x.st || "")).replace(/[<>\u0000-\u0009\u000b-\u001f]/g, "").slice(0, 700), k: kind, n: 0, ua: {}, p: {}, f: Date.now() };
+      n++;
+    }
+    E.n++; E.l = Date.now(); ch++;
+    const ua = clean(x.ua, 40) || "?"; if (E.ua[ua] || Object.keys(E.ua).length < 12) E.ua[ua] = (E.ua[ua] || 0) + 1;
+    const pg = clean(x.p, 20); if (pg && (E.p[pg] || Object.keys(E.p).length < 12)) E.p[pg] = (E.p[pg] || 0) + 1;
+  }
+  if (ch) await put(k, D);
+  if (logGC !== day) {
+    logGC = day;
+    try { const cut = new Date(Date.now() - LOG_DAYS * 864e5).toISOString().slice(0, 10); for (const key of await listKeys("log/")) if (key.slice(4) < cut) await del(key); } catch (e) {}
+  }
+  return no204();
+};
+routes["GET logs"] = async (req, ip) => {
+  const u = new URL(req.url);
+  if (!adminOk(u.searchParams.get("klucz"))) return err("Zły klucz moderatora (ustaw ADMIN_KEY w Netlify).", 403);
+  if (limited("logs:" + ip, 120, 600e3)) return err("Za dużo zapytań.", 429);
+  const days = (await listKeys("log/")).map(x => x.slice(4)).filter(x => /^\d{4}-\d{2}-\d{2}$/.test(x)).sort().reverse().slice(0, LOG_DAYS);
+  const want = u.searchParams.get("d") || "";
+  const d = /^\d{4}-\d{2}-\d{2}$/.test(want) ? want : (days[0] || null);
+  const D = d ? ((await get("log/" + d)) || {}) : {};
+  const rows = Object.entries(D).map(([id, e]) => Object.assign({ id }, e)).sort((a, b) => b.n - a.n || b.l - a.l);
+  return json({ days, d, rows, total: rows.reduce((a, r) => a + r.n, 0) });
+};
+
+/* v231: zgłoszenia stanu trasy (v229) znikają razem z kontem i po 14 dniach także przy odczycie */
+{
+  const oCond = routes["POST cond"];
+  routes["POST cond"] = async (req, ip, me, arg) => {
+    const res = await oCond(req, ip, me, arg);
+    try { if (me && res.status === 200) { const k = "cdp/" + me.pid, a = (await get(k)) || [], rid = +arg; if (!a.includes(rid)) { a.unshift(rid); await put(k, a.slice(0, 300)); } } } catch { }
+    return res;
+  };
+  const oCondG = routes["GET cond"];
+  routes["GET cond"] = async (req, ip, me, arg) => {
+    try {
+      if (ridOk(+arg)) {
+        const key = "cd/" + (+arg), L = await get(key);
+        if (Array.isArray(L) && L.length) { const now = Date.now(), F = L.filter(x => now - x.t < 14 * 864e5); if (F.length !== L.length) { if (F.length) await put(key, F); else await del(key); } }
+      }
+    } catch { }
+    return oCondG(req, ip, me, arg);
+  };
+  const oFg2 = routes["POST forget"];
+  routes["POST forget"] = async (req, ip, me, arg) => {
+    const res = await oFg2(req, ip, me, arg);
+    try {
+      if (me && res.status === 200) {
+        for (const rid of (await get("cdp/" + me.pid)) || []) {
+          const key = "cd/" + rid, L = await get(key); if (!Array.isArray(L)) continue;
+          const F = L.filter(x => x.p !== me.pid); if (F.length) await put(key, F); else await del(key);
+        }
+        await del("cdp/" + me.pid).catch(() => { });
+      }
+    } catch { }
+    return res;
+  };
+}
+
+/* ---------- v232: Strava – wysyłanie przejazdów na konto gracza (OAuth po stronie serwera, klucze tylko w Netlify) ---------- */
+/* Zmienne: STRAVA_CLIENT_ID, STRAVA_CLIENT_SECRET. Do testów i przyszłej zmiany adresu: STRAVA_API, STRAVA_OAUTH. */
+const STV_API = () => ENV("STRAVA_API") || "https://www.strava.com/api/v3";
+const STV_OAUTH = () => ENV("STRAVA_OAUTH") || "https://www.strava.com/oauth";
+const stvOn = () => !!(ENV("STRAVA_CLIENT_ID") && ENV("STRAVA_CLIENT_SECRET"));
+const STV_SPORT = ["MountainBikeRide", "EMountainBikeRide", "Ride", "GravelRide", "Walk", "Hike"];
+async function stvPost(url, params, extraHeaders) {
+  const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 12000);
+  try {
+    return await fetch(url, { method: "POST", signal: ctl.signal, headers: Object.assign({ "content-type": "application/x-www-form-urlencoded" }, extraHeaders || {}), body: new URLSearchParams(params).toString() });
+  } finally { clearTimeout(tm); }
+}
+/* ważny token gracza (odświeżany 2 min przed wygaśnięciem); null = trzeba połączyć od nowa */
+async function stvToken(pid) {
+  const T = await get("stv/" + pid); if (!T) return null;
+  if ((T.exp || 0) - 120 > Date.now() / 1000) return T;
+  let r; try { r = await stvPost(STV_OAUTH() + "/token", { client_id: ENV("STRAVA_CLIENT_ID"), client_secret: ENV("STRAVA_CLIENT_SECRET"), grant_type: "refresh_token", refresh_token: T.rt }); } catch (e) { return null; }
+  if (!r.ok) { if (r.status === 400 || r.status === 401) await del("stv/" + pid).catch(() => { }); return null; }
+  const j = await r.json().catch(() => null); if (!j || !j.access_token) return null;
+  T.at = j.access_token; T.rt = j.refresh_token || T.rt; T.exp = +j.expires_at || (Date.now() / 1000 + 3600);
+  await put("stv/" + pid, T); return T;
+}
+/* odłączenie: nowy /oauth/revoke (Basic: id i sekret aplikacji), a gdy go nie ma – stary /oauth/deauthorize */
+async function stvRevoke(T) {
+  try {
+    const basic = "Basic " + btoa(ENV("STRAVA_CLIENT_ID") + ":" + ENV("STRAVA_CLIENT_SECRET"));
+    const r = await stvPost(STV_OAUTH() + "/revoke", { token: T.rt || T.at }, { authorization: basic });
+    if (r.ok) return true;
+  } catch (e) { }
+  try { const r = await stvPost(STV_OAUTH() + "/deauthorize", { access_token: T.at }); return r.ok; } catch (e) { return false; }
+}
+routes["GET strava"] = async (req, ip, me, arg) => {
+  const u = new URL(req.url);
+  if (arg === "status") {
+    if (!stvOn() || !me) return json({ on: stvOn(), conn: false });
+    const T = await get("stv/" + me.pid);
+    return json({ on: true, conn: !!T, name: T ? T.nm || "" : null });
+  }
+  if (arg === "start") {
+    if (!stvOn()) return err("Wysyłanie do Stravy nie jest jeszcze włączone.", 503);
+    if (!me) return err("Dołącz do gry online, żeby połączyć Stravę.", 401);
+    if (limited("stvs:" + me.pid, 20, 3600e3)) return err("Za dużo prób. Spróbuj za godzinę.", 429);
+    const st = rnd(16), app = u.searchParams.get("app") === "1" ? 1 : 0;
+    await put("sts/" + st, { pid: me.pid, t: Date.now(), app });
+    const redirect = new URL("/api/strava/cb", req.url).href;
+    const url = STV_OAUTH() + "/authorize?" + new URLSearchParams({ client_id: ENV("STRAVA_CLIENT_ID"), redirect_uri: redirect, response_type: "code", approval_prompt: "auto", scope: "activity:write", state: st }).toString();
+    return json({ url });
+  }
+  if (arg === "cb") {
+    const st = u.searchParams.get("state") || "", code = u.searchParams.get("code") || "";
+    const back = k => Response.redirect(new URL("/#strava=" + k, req.url).href, 302);
+    const S = /^[A-Z0-9]{16}$/.test(st) ? await get("sts/" + st) : null;
+    if (S) await del("sts/" + st).catch(() => { });
+    if (!S || Date.now() - S.t > 15 * 60e3) return back("blad");
+    if (u.searchParams.get("error") || !code) return back("anulowano");
+    if (!String(u.searchParams.get("scope") || "").split(/[ ,]+/).includes("activity:write")) return back("brak-zgody");
+    let r; try { r = await stvPost(STV_OAUTH() + "/token", { client_id: ENV("STRAVA_CLIENT_ID"), client_secret: ENV("STRAVA_CLIENT_SECRET"), code, grant_type: "authorization_code" }); } catch (e) { return back("blad"); }
+    const j = r.ok ? await r.json().catch(() => null) : null;
+    if (!j || !j.access_token) return back(r.status === 403 ? "limit" : "blad");
+    await put("stv/" + S.pid, { at: j.access_token, rt: j.refresh_token, exp: +j.expires_at || 0, nm: clean((j.athlete && j.athlete.firstname) || "", 30), t: Date.now() });
+    return back("ok");
+  }
+  if (arg === "st") {
+    if (!stvOn()) return err("Strava nie jest włączona.", 503);
+    if (!me) return err("Brak lub zły kod gracza.", 401);
+    const id = u.searchParams.get("id") || ""; if (!/^\d{1,20}$/.test(id)) return err("Zły numer wysyłki.");
+    if (limited("stvq:" + me.pid, 120, 3600e3)) return err("Za dużo zapytań.", 429);
+    const T = await stvToken(me.pid); if (!T) return err("Połącz ponownie konto Strava.", 409);
+    const r = await fetch(STV_API() + "/uploads/" + id, { headers: { authorization: "Bearer " + T.at } }).catch(() => null);
+    if (!r) return err("Strava nie odpowiada.", 504);
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) return err("Strava: błąd " + r.status + ".", 502);
+    return json({ id, status: clean(j.status, 120), act: j.activity_id ? String(j.activity_id) : null, error: j.error ? clean(String(j.error).replace(/<[^>]*>/g, " "), 200) : null });
+  }
+  return err("Nieznany adres.", 404);
+};
+routes["POST strava"] = async (req, ip, me, arg) => {
+  if (!stvOn()) return err("Wysyłanie do Stravy nie jest jeszcze włączone.", 503);
+  if (!me) return err("Dołącz do gry online.", 401);
+  if (arg === "off") {
+    const T = await get("stv/" + me.pid);
+    if (T) { await stvRevoke(T); await del("stv/" + me.pid).catch(() => { }); }
+    return json({ ok: true });
+  }
+  if (arg === "up") {
+    if (limited("stvu:" + me.pid, 25, 86400e3)) return err("Za dużo wysyłek jednego dnia.", 429);
+    const t = await req.text(); if (t.length > 4.5e6) return err("Przejazd jest za duży do wysłania.", 413);
+    let b; try { b = JSON.parse(t); } catch (e) { return err("Złe dane."); }
+    const gpx = String(b.gpx || "");
+    if (!/^<\?xml[^>]*>\s*<gpx[\s>][\s\S]*<\/gpx>\s*$/.test(gpx) || !gpx.includes("<trkpt")) return err("To nie jest plik GPX z trasą.");
+    const T = await stvToken(me.pid); if (!T) return err("Połącz ponownie konto Strava.", 409);
+    const fd = new FormData();
+    fd.append("file", new Blob([gpx], { type: "application/gpx+xml" }), "rewir.gpx");
+    fd.append("data_type", "gpx");
+    fd.append("name", clean(b.name, 80) || "Rewir");
+    if (b.desc) fd.append("description", clean(b.desc, 400));
+    if (STV_SPORT.includes(b.sport)) fd.append("sport_type", b.sport);
+    fd.append("external_id", "rewir-" + me.pid + "-" + String(b.ext || Date.now()).replace(/[^0-9A-Za-z_-]/g, "").slice(0, 24));
+    let r; try { r = await fetch(STV_API() + "/uploads", { method: "POST", headers: { authorization: "Bearer " + T.at }, body: fd }); } catch (e) { return err("Strava nie odpowiada. Spróbuj później.", 504); }
+    const j = await r.json().catch(() => ({}));
+    if (r.status === 401) { await del("stv/" + me.pid).catch(() => { }); return err("Strava cofnęła dostęp. Połącz konto ponownie.", 409); }
+    if (r.status === 429) return err("Strava ma teraz za dużo zapytań. Spróbuj za kwadrans.", 429);
+    if (!r.ok) return err((j && (j.error || j.message)) ? "Strava: " + clean(String(j.error || j.message), 160) : "Strava odrzuciła plik (" + r.status + ").", 502);
+    return json({ id: String(j.id_str || j.id || ""), status: clean(j.status, 120), act: j.activity_id ? String(j.activity_id) : null, error: j.error ? clean(String(j.error), 200) : null });
+  }
+  return err("Nieznany adres.", 404);
+};
+/* usunięcie konta gry online odłącza też Stravę */
+{
+  const oFg3 = routes["POST forget"];
+  routes["POST forget"] = async (req, ip, me, arg) => {
+    const T = me ? await get("stv/" + me.pid).catch(() => null) : null;
+    const res = await oFg3(req, ip, me, arg);
+    try { if (me && T && res.status === 200) { await stvRevoke(T); await del("stv/" + me.pid).catch(() => { }); } } catch { }
+    return res;
+  };
+}
+
+/* ---------- v236: ostrzeżenia o zwierzętach i polowaniach na mapie ----------
+   Widzą wszyscy w okolicy, bez ksywki i numeru gracza. Zgłoszenie samo znika (dzik 3 h, pies 3 dni, polowanie dzień),
+   „Też widzę” przedłuża czas, dwa „Już nie ma” od innych graczy albo „Usuń” autora kasują je od razu.
+   Wilk: tylko przybliżony obszar (ok. 1 km) – miejsce zaokrągla serwer, dokładny punkt nigdzie nie trafia. */
+const ZW = { dzik: { h: 3, d: 150 }, lochy: { h: 3, d: 150 }, pies: { h: 72, d: 150 }, jelen: { h: 2, d: 150 }, wilk: { h: 6, d: 1500, blur: 1 }, polow: { h: 24, d: 1200 } };
+const zwCell = (lat, lng) => Math.floor(lat * 4) + "_" + Math.floor(lng * 2.5);          // kratka 0,25° x 0,4° (ok. 28 x 26 km)
+const zwOk = c => /^-?\d{1,3}_-?\d{1,3}$/.test(String(c || ""));
+const zwAround = c => { const [y, x] = c.split("_").map(Number), o = []; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) o.push((y + dy) + "_" + (x + dx)); return o; };
+const zwLive = (L, now) => (Array.isArray(L) ? L : []).filter(s => s && s.e > now && (s.gv || []).length < 2);
+const zwPub = s => ({ id: s.id, k: s.k, lat: s.lat, lng: s.lng, t: s.t, e: s.e, c: s.c || 0, u: s.u || s.t });
+async function zwIdx(pid, cell, add) {
+  const k = "zwp/" + pid, a = (await get(k)) || [];
+  if (add && !a.includes(cell)) { a.unshift(cell); await put(k, a.slice(0, 60)); }
+}
+routes["POST zw"] = async (req, ip, me) => {
+  if (!me) return err("Brak lub zły kod gracza.", 401);
+  if (HID.p[me.pid]) return err("Twoje zgłoszenia są wyłączone po zgłoszeniach innych graczy.", 403);
+  if (limited("zw:" + me.pid, 12, 3600e3) || limited("zwd:" + me.pid, 40, 864e5)) return err("Za dużo ostrzeżeń naraz. Spróbuj później.", 429);
+  const b = await body(req), K = ZW[b.k];
+  let lat = +b.lat, lng = +b.lng;
+  if (!K) return err("Wybierz, co widzisz.", 400);
+  if (!fin(lat) || !fin(lng) || Math.abs(lat) > 85 || Math.abs(lng) > 180) return err("Złe miejsce.", 400);
+  if (K.blur) { lat = (Math.floor(lat / 0.01) + 0.5) * 0.01; lng = (Math.floor(lng / 0.015) + 0.5) * 0.015; }
+  lat = +lat.toFixed(5); lng = +lng.toFixed(5);
+  const now = Date.now(), cell = zwCell(lat, lng), key = "zw/" + cell, L = zwLive(await get(key), now);
+  const same = L.find(s => s.k === b.k && km(lat, lng, s.lat, s.lng) * 1000 <= K.d);
+  if (same) {   // to samo zwierzę w tym samym miejscu: potwierdzenie zamiast nowego znacznika
+    if (same.p !== me.pid && !(same.cf || []).includes(me.pid)) { same.cf = [...(same.cf || []), me.pid].slice(-30); same.c = same.cf.length; }
+    same.u = now; same.e = Math.max(same.e, now + K.h * 3600e3);
+    await put(key, L); await zwIdx(me.pid, cell, true);
+    return json({ s: zwPub(same), dup: true, mine: same.p === me.pid });
+  }
+  const s = { id: cell + "." + rnd(6), k: b.k, lat, lng, t: now, u: now, e: now + K.h * 3600e3, c: 0, p: me.pid, cf: [], gv: [] };
+  L.unshift(s); await put(key, L.slice(0, 200)); await zwIdx(me.pid, cell, true);
+  return json({ s: zwPub(s), dup: false, mine: true });
+};
+async function zwVote(me, id, yes) {
+  if (!me) return err("Brak lub zły kod gracza.", 401);
+  const cell = String(id || "").split(".")[0];
+  if (!zwOk(cell)) return err("Złe zgłoszenie.", 400);
+  if (limited("zwv:" + me.pid, 60, 3600e3)) return err("Za często. Spróbuj później.", 429);
+  const key = "zw/" + cell, now = Date.now(), L = zwLive(await get(key), now), s = L.find(x => x.id === id);
+  if (!s) return json({ ok: true, gone: true });
+  if (s.p === me.pid) {
+    if (yes) { s.u = now; s.e = Math.max(s.e, now + ZW[s.k].h * 3600e3); await put(key, L); return json({ ok: true, s: zwPub(s) }); }
+    const F = L.filter(x => x !== s); if (F.length) await put(key, F); else await del(key);   // autor usuwa od razu
+    return json({ ok: true, gone: true });
+  }
+  if (yes) {
+    s.gv = (s.gv || []).filter(p => p !== me.pid);
+    if (!(s.cf || []).includes(me.pid)) s.cf = [...(s.cf || []), me.pid].slice(-30);
+    s.c = s.cf.length; s.u = now; s.e = Math.max(s.e, now + ZW[s.k].h * 3600e3);
+  } else {
+    s.cf = (s.cf || []).filter(p => p !== me.pid); s.c = s.cf.length;
+    if (!(s.gv || []).includes(me.pid)) s.gv = [...(s.gv || []), me.pid];
+  }
+  await zwIdx(me.pid, cell, true);
+  const F = zwLive(L, now); if (F.length) await put(key, F); else await del(key);
+  return json({ ok: true, gone: s.gv.length >= 2, s: s.gv.length >= 2 ? null : zwPub(s) });
+}
+routes["POST zw tak"] = async (req, ip, me, arg) => zwVote(me, arg, true);
+routes["POST zw nie"] = async (req, ip, me, arg) => zwVote(me, arg, false);
+/* lista dla kratki i 8 sąsiednich (ok. 25–40 km wokół); ta sama odpowiedź dla wszystkich, więc CDN trzyma ją 45 s */
+FAST["GET zw"] = async (req, ip, u) => {
+  const c = u.searchParams.get("c");
+  if (!zwOk(c)) return err("Zła kratka mapy.", 400);
+  await loadHid();
+  const now = Date.now(), out = [];
+  const Ls = await Promise.all(zwAround(c).map(k => get("zw/" + k)));
+  for (const L of Ls) for (const s of zwLive(L, now)) if (!HID.p[s.p]) out.push(zwPub(s));
+  out.sort((a, b) => b.u - a.u);
+  return new Response(JSON.stringify({ zw: out.slice(0, 300), now }), { status: 200, headers: FH({ "cache-control": "no-cache", "netlify-cdn-cache-control": "public, max-age=45", "netlify-vary": "query" }) });
+};
+/* usunięcie konta zabiera też jego ostrzeżenia, potwierdzenia i głosy */
+{
+  const oFg4 = routes["POST forget"];
+  routes["POST forget"] = async (req, ip, me, arg) => {
+    const res = await oFg4(req, ip, me, arg);
+    try {
+      if (me && res.status === 200) {
+        for (const cell of (await get("zwp/" + me.pid)) || []) {
+          const key = "zw/" + cell, L = await get(key); if (!Array.isArray(L)) continue;
+          const F = L.filter(s => s.p !== me.pid).map(s => Object.assign(s, { cf: (s.cf || []).filter(p => p !== me.pid), gv: (s.gv || []).filter(p => p !== me.pid) })).map(s => Object.assign(s, { c: s.cf.length }));
+          if (F.length) await put(key, F); else await del(key);
+        }
+        await del("zwp/" + me.pid).catch(() => {});
+      }
+    } catch { }
+    return res;
+  };
+}
