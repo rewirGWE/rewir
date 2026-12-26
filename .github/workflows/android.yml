@@ -5,7 +5,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     defaults:
-      run:
+      run:      - name: Licencje Android
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses || true
         working-directory: natywna
     env:
       KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -21,7 +22,7 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      - uses: android-actions/setup-android@v3
+    
       - name: Biblioteki
         run: npm install --no-audit --no-fund
       - name: Projekt Androida
