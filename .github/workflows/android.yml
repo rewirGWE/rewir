@@ -5,8 +5,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     defaults:
-      run:      - name: Licencje Android
-        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses || true
+      run:
         working-directory: natywna
     env:
       KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -22,7 +21,9 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-    
+      - name: Licencje Android
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses || true
       - name: Biblioteki
         run: npm install --no-audit --no-fund
       - name: Projekt Androida
@@ -40,16 +41,3 @@ jobs:
         with:
           name: rewir-debug-apk
           path: natywna/android/app/build/outputs/apk/debug/*.apk
-      - name: AAB dla Google Play
-        if: env.KS_B64 != ''
-        working-directory: natywna/android
-        run: |
-          ./gradlew bundleRelease --no-daemon
-          echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/upload.jks"
-          jarsigner -keystore "$RUNNER_TEMP/upload.jks" -storepass "$KS_PASS" -keypass "$KEY_PASS" -signedjar "$RUNNER_TEMP/rewir-release.aab" app/build/outputs/bundle/release/app-release.aab "$KEY_ALIAS"
-          cp "$RUNNER_TEMP/rewir-release.aab" "$GITHUB_WORKSPACE/rewir-release.aab"
-      - uses: actions/upload-artifact@v4
-        if: env.KS_B64 != ''
-        with:
-          name: rewir-release-aab
-          path: rewir-release.aab
