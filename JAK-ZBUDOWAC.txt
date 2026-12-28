@@ -1,0 +1,100 @@
+REWIR JAKO APLIKACJA NA TELEFON (Capacitor) – przygotowane w v232
+
+CO TO DAJE (w porównaniu z grą w przeglądarce)
+  • GPS przy wygaszonym ekranie: w czasie nagrywania przejazdu i przejazdu na czas telefon dalej zapisuje trasę
+    (Android pokazuje wtedy powiadomienie „Rewir nagrywa przejazd”). Poza nagrywaniem GPS działa jak zwykle.
+  • Czujnik tętna przez Bluetooth także na iPhonie (Safari tego nie potrafi).
+  • Udostępnianie plików (film 9:16, GPX, kopia zapisu) przez systemowy arkusz „Udostępnij”.
+  • Ekran nie gaśnie w czasie nagrywania.
+  • Strava otwiera się w przeglądarce systemowej (wymóg Stravy), po powrocie do aplikacji połączenie odświeża się samo.
+  Gra w aplikacji to ta sama strona rewir-gra.netlify.app – każda nowa wersja z Netlify od razu działa w aplikacji,
+  bez wysyłania aktualizacji do sklepów. Kod mostu do telefonu jest już w index.html (w przeglądarce nic nie robi).
+
+WAŻNE ZASTRZEŻENIE (przeczytaj przed sklepami)
+  Ta aplikacja ładuje grę z adresu w internecie (ustawienie server.url). Twórcy Capacitora piszą wprost, że to ustawienie
+  „nie jest przeznaczone do produkcji” (dokumentacja server.url). Działa, ale:
+    – przy pierwszym uruchomieniu potrzebny jest internet (bez niego pokaże się ekran „Brak internetu”),
+    – Apple może uznać aplikację za „opakowaną stronę” (zasada 4.2 – minimalna funkcjonalność); pomagają funkcje natywne
+      (GPS w tle, Bluetooth), ale decyzja należy do recenzenta.
+  Wersja „w paczce” (gra zapisana w aplikacji, działa bez internetu od pierwszego uruchomienia) wymaga przestawienia
+  w grze adresów serwera i linków do udostępniania – to osobna wersja, zrobię ją, gdy zdecydujesz się na sklepy.
+  Do testów na Twoim telefonie (Android) obecna wersja wystarcza w 100%.
+
+CO JEST W FOLDERZE
+  package.json            – lista bibliotek (Capacitor 9.1 + wtyczki: GPS w tle, Bluetooth, udostępnianie, pliki, ekran, przeglądarka, App)
+  capacitor.config.json   – nazwa „Rewir”, identyfikator pl.rewir.gra (ten sam co w pliku assetlinks dla Google Play), adres gry
+  www/index.html          – ekran startowy (od razu przechodzi do gry)
+  www/offline.html        – ekran „Brak internetu”
+  ustawienia/ios-Info.plist.txt – wpisy, które trzeba dodać na iPhonie (opisy zgód)
+
+ANDROID – BUDOWANIE (Windows, Mac albo Linux)
+  1. Zainstaluj Node.js w wersji 24 lub nowszej (Capacitor 9 starszej nie przyjmie) i Android Studio (z Android SDK).
+  2. Skopiuj folder „natywna” na komputer, otwórz w nim wiersz poleceń i wpisz:
+       npm install
+       npx cap add android
+       npx cap sync
+       npx cap open android
+  3. W Android Studio: podłącz telefon kablem (w telefonie włącz „Opcje programisty” → „Debugowanie USB”) i naciśnij ▶ Run.
+  4. Na telefonie przy pierwszym nagrywaniu zgódź się na lokalizację i powiadomienia (Android 13+ pyta o powiadomienia –
+     bez zgody nagrywanie w tle działa, ale nie widać powiadomienia).
+  Uprawnienia (lokalizacja, usługa na pierwszym planie, Bluetooth, powiadomienia) dodają same wtyczki – nic nie wpisujesz ręcznie.
+
+IPHONE – BUDOWANIE (potrzebny Mac z Xcode)
+  1. Na Macu: Node.js 24+ i Xcode (Capacitor 9 domyślnie używa Swift Package Manager – CocoaPods nie jest potrzebny).
+  2. W folderze „natywna”:
+       npm install
+       npx cap add ios
+       npx cap sync
+  3. Otwórz ios/App/App/Info.plist i dopisz wpisy z pliku ustawienia/ios-Info.plist.txt.
+  4. npx cap open ios → w Xcode wybierz swój zespół (konto Apple Developer) → ▶ Run na podłączonym iPhonie.
+  Do wysyłania do App Store potrzebne jest płatne konto Apple Developer Program – sprawdź aktualną cenę na developer.apple.com.
+
+SKLEPY – CO PRZYGOTOWAĆ (sprawdź aktualne wymagania w konsolach)
+  Google Play:
+    • ten sam identyfikator pl.rewir.gra co aplikacja TWA z assetlinks – w sklepie może być tylko jedna z nich.
+      Jeśli wydasz tę wersję (Capacitor), zastępuje ona TWA (TWA nie ma GPS w tle).
+    • Play Console → Zawartość aplikacji: deklaracja usługi na pierwszym planie typu „lokalizacja” (opis + krótki film
+      pokazujący nagrywanie przejazdu z wygaszonym ekranem) oraz polityka prywatności (adres polityka-prywatnosci.html).
+  App Store:
+    • opisy zgód (lokalizacja „zawsze” tylko w czasie nagrywania, Bluetooth do czujnika tętna) – są w pliku ustawień,
+    • w opisie dla recenzenta napisz, jak przetestować nagrywanie i czujnik tętna.
+
+JAK SPRAWDZIĆ, ŻE MOST DZIAŁA
+  Na telefonie w aplikacji: Rower → Nagrywanie → „Połącz” przy czujniku tętna (Android: wybierz pas z listy),
+  nagraj krótki przejazd, w trakcie wygaś ekran na minutę – po odblokowaniu trasa ma być ciągła, bez dziury.
+  Moje → film 9:16 / GPX → „Udostępnij” ma otworzyć systemowy arkusz z plikiem.
+
+CO SPRAWDZIŁEM U SIEBIE (8.12.2026)
+  • npm install + „npx cap add android” + „npx cap sync” przechodzą: Capacitor 9.1.1 rozpoznaje wszystkie 7 wtyczek.
+  • Kod mostu w grze przetestowany z atrapą telefonu: GPS z natywnego obserwatora trafia do gry, w czasie nagrywania
+    przełącza się na tryb w tle i wraca po zakończeniu, tętno przez wtyczkę Bluetooth, udostępnianie pliku, Strava
+    w przeglądarce systemowej.
+  • NIE sprawdziłem: kompilacji APK/IPA (tu nie ma Android SDK ani Xcode) i działania na prawdziwym telefonie –
+    to pierwszy test u Ciebie.
+
+==========================================================================================
+v259 – WYDANIE ANDROID (AAB DLA GOOGLE PLAY): CO SPRAWDZIŁEM, A CZEGO NIE
+==========================================================================================
+SPRAWDZONE (na szablonie Androida z paczki @capacitor/cli 9.1.1, pobranej z rejestru npm 18.12.2026):
+  • szablon projektu: minSdk 26, compileSdk 37, targetSdk 37, Android Gradle Plugin 9.4.1, Gradle 9.8.2, release z minifyEnabled true.
+    Google Play wymaga od 31.08.2026 dla nowych aplikacji i aktualizacji targetSdk 36 (Android 16) lub wyższego – 37 to spełnia.
+  • wtyczka GPS (background-geolocation 2.0.0) deklaruje: ACCESS_FINE/COARSE_LOCATION, FOREGROUND_SERVICE,
+    FOREGROUND_SERVICE_LOCATION, POST_NOTIFICATIONS i usługę typu "location". NIE deklaruje ACCESS_BACKGROUND_LOCATION,
+    więc formularz „lokalizacja w tle” w Play nie jest potrzebny; potrzebna jest za to deklaracja usługi na pierwszym planie (typ „lokalizacja”).
+  • wtyczka Bluetooth (bluetooth-le 8.4.0): BLUETOOTH_SCAN bez flagi neverForLocation, ACCESS_FINE_LOCATION, BLUETOOTH_CONNECT.
+    Czujnik tętna jest opcjonalny (sprzęt BLE nie jest wymagany).
+  • konfiguracja: wyłączone debugowanie WebView, logi i mixed content (capacitor.config.json).
+NIEWYKONANE (w moim środowisku nie ma Android SDK, a serwery Google są zablokowane): kompilacja APK/AAB, emulator, testy na telefonie, podpis.
+  Dlatego pliku .aab NIE ma i NIE twierdzę, że działa.
+
+KROKI NA KOMPUTERZE Z ANDROID STUDIO (Node 24+, JDK 21+):
+  1. npm install ; npx cap add android ; npx cap sync android
+  2. W android/app/build.gradle ustaw: applicationId "pl.rewir.gra", versionCode 1 (rośnie o 1 przy każdym wydaniu), versionName "1.0.0".
+  3. Ikony: z icon-512.png / icon-maskable-512.png (Android Studio → New → Image Asset → Adaptive; tło #0f1d1a). Splash: tło #0f1d1a + ikona.
+  4. Klucz podpisu: Android Studio → Build → Generate Signed App Bundle → utwórz NOWY magazyn kluczy, zapisz go i hasła w 2 miejscach.
+     Zalecane: zostaw „Play App Signing” (Google trzyma klucz dystrybucyjny, Ty klucz wysyłający). Klucza nikomu nie wysyłaj.
+  5. Build → Generate Signed App Bundle → .aab (release). Wgraj do Play Console → Testy zamknięte.
+  6. Przed wgraniem: wypełnij Deklarację usługi na pierwszym planie (lokalizacja) + krótki film, Data safety, polityka prywatności (adres jak w docs/GOOGLE-PLAY-MATERIALY.md).
+  7. allowBackup="true" jest w szablonie: automatyczna kopia Google przywróci postęp po reinstalacji (przyda się), ale obejmie też dane lokalne
+     aplikacji (w tym kod odzyskiwania konta). Jeśli wolisz tego nie robić – ustaw android:allowBackup="false" w AndroidManifest.xml.
+BLOKER FORMALNY PRZED PLAY: zakup 19 zł przez Stripe (kup.html) wewnątrz aplikacji z Play łamie zasady płatności Google (patrz docs/BRAKUJACE-DANE-I-DECYZJE.md).

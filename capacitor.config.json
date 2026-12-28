@@ -1,0 +1,27 @@
+{
+  "appId": "pl.rewir.gra",
+  "appName": "Rewir",
+  "webDir": "www",
+  "server": {
+    "url": "https://rewir-gra.netlify.app",
+    "cleartext": false,
+    "androidScheme": "https",
+    "errorPath": "offline.html"
+  },
+  "android": {
+    "useLegacyBridge": true,
+    "allowMixedContent": false,
+    "webContentsDebuggingEnabled": false
+  },
+  "plugins": {
+    "BluetoothLe": {
+      "displayStrings": {
+        "scanning": "Szukam czujnika…",
+        "cancel": "Anuluj",
+        "availableDevices": "Czujniki w pobliżu",
+        "noDeviceFound": "Nie znaleziono czujnika"
+      }
+    }
+  },
+  "loggingBehavior": "none"
+}

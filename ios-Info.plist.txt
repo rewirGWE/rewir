@@ -1,0 +1,15 @@
+Dopisz w ios/App/App/Info.plist (wewnątrz głównego <dict> ... </dict>):
+
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Rewir pokazuje Twoją pozycję na mapie, mierzy czas zjazdów i nagrywa trasy.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>W czasie nagrywania przejazdu Rewir zapisuje trasę także przy wygaszonym ekranie. Poza nagrywaniem lokalizacja w tle nie jest używana.</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>Rewir łączy się z Twoim czujnikiem tętna (pas lub zegarek), żeby zapisać tętno w przejeździe.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>location</string>
+		<string>bluetooth-central</string>
+	</array>
+
+Źródła: README wtyczek @capacitor-community/background-geolocation i @capacitor-community/bluetooth-le (wersje z package.json).

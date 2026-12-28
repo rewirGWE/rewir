@@ -1,0 +1,25 @@
+BUDOWANIE APK/AAB W CHMURZE (GitHub Actions) – v266
+Bez Android Studio i bez komputera z Androidem. Potrzebujesz tylko repozytorium Rewir na GitHubie (to samo, z którego działa Netlify).
+
+NIE SPRAWDZONE: workflow nie był uruchomiony (w moim środowisku nie ma Android SDK, a serwery Google są zablokowane).
+Sprawdzone lokalnie: npm install, "cap add android" (applicationId pl.rewir.gra, minSdk 26, targetSdk 37) i generowanie ikon.
+Pierwsze uruchomienie może się wywrócić na szczególe, wtedy wklej mi log z Actions.
+
+A) APK DO TESTU NA TWOIM TELEFONIE (bez podpisu Google, bez kont)
+ 1. Wgraj do repozytorium zawartość paczki v266 (w tym ukryty folder .github i folder natywna).
+ 2. GitHub → Actions → "Rewir Android" → Run workflow.
+ 3. Po kilku–kilkunastu minutach: wejdź w zakończone uruchomienie → Artifacts → rewir-debug-apk → pobierz ZIP, rozpakuj, wyślij app-debug.apk na telefon.
+ 4. Na telefonie zezwól na instalację z nieznanych źródeł i zainstaluj. Przy pierwszym nagrywaniu zgódź się na lokalizację i powiadomienia.
+ Gra w aplikacji to rewir-gra.netlify.app, więc potrzebny internet.
+
+B) AAB DLA GOOGLE PLAY (dopiero po decyzjach z docs/BRAKUJACE-DANE-I-DECYZJE.md)
+ 1. Utwórz klucz wysyłania (raz, na swoim komputerze, i zapisz plik + hasła w 2 miejscach; nikomu ich nie wysyłaj, także mnie):
+      keytool -genkeypair -v -keystore upload.jks -alias rewir -keyalg RSA -keysize 2048 -validity 10000
+ 2. Zakoduj plik:  base64 -w0 upload.jks   (Windows PowerShell: [Convert]::ToBase64String([IO.File]::ReadAllBytes("upload.jks")))
+ 3. GitHub → Settings → Secrets and variables → Actions → dodaj 4 sekrety:
+      ANDROID_KEYSTORE_BASE64 (wynik z pkt 2), ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS (rewir), ANDROID_KEY_PASSWORD
+ 4. Uruchom workflow ponownie: w Artifacts pojawi się rewir-release-aab. Wgraj go w Play Console → Testy zamknięte.
+ Wersja release ma włączone minifyEnabled – nie testowałem, czy wtyczki (GPS w tle, Bluetooth) działają po minifikacji; przetestuj APK release na telefonie przed publikacją.
+
+BLOKER PLAY: zakup 19 zł przez Stripe wewnątrz aplikacji z Play łamie zasady płatności Google (opcje w docs/BRAKUJACE-DANE-I-DECYZJE.md – folder docs nie jest już w paczce, bo usunąłem go w v263; kopia: rewir-v263-usuniete-docs.zip).
+Do instalacji testowej (A) to nie ma znaczenia.
