@@ -13064,7 +13064,7 @@ setInterval(()=>{if(GD&&GD.base&&GD.origin&&GD.plotSet!==1&&tab==='game'&&GR.pha
 })();
 /* ===== v123–v125: BEZPIECZNY ZAPIS, BATERIA I PŁYNNOŚĆ, UCZCIWY GPS ===== */
 (function(){
-const BUILD='v269';
+const BUILD='v270';
 /* ---------- v123: zapis, który nie zawodzi po cichu ---------- */
 let banner=null;
 function warn(msg){if(!banner){banner=document.createElement('div');banner.id='saveWarn';banner.style.cssText='position:fixed;left:8px;right:8px;top:calc(env(safe-area-inset-top,0px) + 8px);z-index:5000;padding:12px 14px;border-radius:14px;background:#b3261e;color:#fff;font:700 14px var(--f-body,sans-serif);box-shadow:0 10px 30px rgba(0,0,0,.45)';document.body.appendChild(banner);banner.onclick=()=>{banner.remove();banner=null;};}banner.textContent=msg;}
@@ -16227,9 +16227,13 @@ window.__zFx=function(s){const now=performance.now(),dt=lastT?Math.min(.05,(now-
 /* rysowanie przeciwnika z kończynami */
 const _gb=gBug;
 gBug=function(b,s){try{hitCheck(b);}catch(e){}
-  const q=gP(b.x,b.y),boss=!!(b.boss||b.type==='b'),r=Math.max(2.2,s*.115*(b.size||1)*(boss?1.6:1));
+  /* v270: zombie mają minimalny rozmiar w pikselach (7 px, boss 12 px) i czerwoną poświatę, gdy mapa jest oddalona, więc widać je bez zbliżania */
+  const q=gP(b.x,b.y),boss=!!(b.boss||b.type==='b'),r0=s*.115*(b.size||1)*(boss?1.6:1),rmin=boss?12:7,r=Math.max(rmin,r0),far=r0<rmin;
   if(q.x<-r*6||q.y<-r*6||q.x>gW+r*6||q.y>gH+r*6)return;
-  if(gBugs.length>160&&r<3.2)return _gb(b,s);
+  if(far){const c=gctx;c.save();c.fillStyle='rgba(255,70,24,.42)';c.strokeStyle='rgba(255,170,120,.95)';c.lineWidth=2;c.beginPath();c.arc(q.x,q.y,r*1.7,0,7);c.fill();c.stroke();c.restore();
+    if(gBugs.length>110){c.save();c.fillStyle='rgba(0,0,0,.35)';c.beginPath();c.ellipse(q.x+1,q.y+1.5,r*1.2,r*.9,0,0,7);c.fill();c.fillStyle=boss?'#c98a82':['#5b6b7a','#8a4a3a','#4f5d3a','#2f4f7a'][(b.m|0)&3];c.strokeStyle='#14100c';c.lineWidth=1.5;c.beginPath();c.arc(q.x,q.y,r*.95,0,7);c.fill();c.stroke();
+      c.fillStyle='#8fae7a';c.beginPath();c.arc(q.x+Math.cos(b.ang||0)*r*.55,q.y+Math.sin(b.ang||0)*r*.55,r*.5,0,7);c.fill();c.restore();
+      if(b.hp<b.max){c.fillStyle='rgba(0,0,0,.5)';c.fillRect(q.x-r*1.5,q.y-r*2.2,r*3,2.5);c.fillStyle='#8a1010';c.fillRect(q.x-r*1.5,q.y-r*2.2,r*3*Math.max(0,b.hp/b.max),2.5);}return;}}
   zd(gctx,q.x,q.y,b.ang||0,r,(b.ph||0)+performance.now()*.008*(b.gnaw?.3:(b.lost&4)?.45:1),boss?8:(b.m|0),b.gnaw,b.lost);
   if(b.hp<b.max){gctx.fillStyle='rgba(0,0,0,.5)';gctx.fillRect(q.x-r*1.5,q.y-r*2.2,r*3,2.5);gctx.fillStyle='#8a1010';gctx.fillRect(q.x-r*1.5,q.y-r*2.2,r*3*Math.max(0,b.hp/b.max),2.5);}
 };
@@ -25011,12 +25015,12 @@ function zFarNature(B,sh,grp,U0,U1,V0,V1,u0,u1,v0,v1){
   const T3=THREE;let sd=(Math.floor(U0*13+V0*7+u0*3)|0)^0x5bd1e995;const R=()=>{sd=(sd+0x6D2B79F5)|0;let t=Math.imul(sd^(sd>>>15),1|sd);t=(t+Math.imul(t^(t>>>7),61|t))^t;return((t^(t>>>14))>>>0)/4294967296;};
   const gt=sh.o.find(o=>o.k==='gate'),cx=(u0+u1)/2,cy=(v0+v1)/2;let gx=0,gy=0,dx=0,dy=0,hasG=false;
   if(gt){gx=gt.x+gt.w/2;gy=gt.y+gt.d/2;dx=gx-cx;dy=gy-cy;const l=Math.hypot(dx,dy)||1;dx/=l;dy/=l;hasG=true;}
-  const IN0=u0-3.4,IN1=u1+3.4,JN0=v0-3.4,JN1=v1+3.4,TR=[],RK=[];
+  const IN0=u0-3.4,IN1=u1+3.4,JN0=v0-3.4,JN1=v1+3.4,TR=[],RK=[],PR=Math.min(.36,820/Math.max(1,(U1-U0)*(V1-V0)));   /* v270: gęstość drzew skalowana do rozmiaru wyspy (limit ok. 800 instancji) */
   for(let i=Math.ceil(U0+.5);i<=Math.floor(U1-.5);i++)for(let j=Math.ceil(V0+.5);j<=Math.floor(V1-.5);j++){
-    if(i>IN0&&i<IN1&&j>JN0&&j<JN1)continue;if(R()>.36)continue;
+    if(i>IN0&&i<IN1&&j>JN0&&j<JN1)continue;if(R()>PR)continue;
     const x=i+R()-.5,y=j+R()-.5;if(x<U0+.35||x>U1-.35||y<V0+.35||y>V1-.35)continue;
     if(hasG){const px=x-gx,py=y-gy,al=px*dx+py*dy,pe=Math.abs(px*dy-py*dx);if(al>-1&&pe<1.3)continue;}
-    if(TR.length+RK.length>=260)break;
+    if(TR.length+RK.length>=1000)break;
     if(R()<.8)TR.push({x,y,r:.6+R()*.7,dead:R()<.25});else RK.push({x,y,r:.6+R()*.7});}
   if(!TR.length&&!RK.length)return;
   const M4=new T3.Matrix4(),q=new T3.Quaternion(),sc=new T3.Vector3(),p=new T3.Vector3(),c=new T3.Color(),e=new T3.Euler();
@@ -25052,10 +25056,11 @@ function rebuild(B){
   const grp=new T3.Group();B.layer=grp;B.S3.add(grp);B.sh=sh;B.key=sh.key;B.items=[];B.turrets=[];B.fires=[];B.posts=[];B.blink=[];
   let u0=1e9,u1=-1e9,v0=1e9,v1=-1e9;sh.o.forEach(o=>{if(o.k==='tree'||o.k==='rock')return;u0=Math.min(u0,o.x);u1=Math.max(u1,o.x+o.w);v0=Math.min(v0,o.y);v1=Math.max(v1,o.y+o.d);});
   if(!isFinite(u0)){u0=-1.5;u1=1.5;v0=-1.5;v1=1.5;}
-  let U0=u0-7,U1=u1+7,V0=v0-7,V1=v1+7;
+  const ISL=27;   /* v270: margines wyspy 7→27 kwadratów (+20 w każdą stronę) */
+  let U0=u0-ISL,U1=u1+ISL,V0=v0-ISL,V1=v1+ISL;
   /* v243: wyspa sięga tak daleko, jak strzelają działka i wieże bazy (najwyżej 9,5 kwadratu za bazą) */
   try{for(const q of (window.__fortReach?window.__fortReach():[])){U0=Math.min(U0,q[0]-q[2]-.6);U1=Math.max(U1,q[0]+q[2]+.6);V0=Math.min(V0,q[1]-q[2]-.6);V1=Math.max(V1,q[1]+q[2]+.6);}}catch(e){}
-  U0=Math.max(U0,u0-16);U1=Math.min(U1,u1+16);V0=Math.max(V0,v0-16);V1=Math.min(V1,v1+16);
+  U0=Math.max(U0,u0-16-20);U1=Math.min(U1,u1+16+20);V0=Math.max(V0,v0-16-20);V1=Math.min(V1,v1+16+20);
   const cxm=(U0+U1)/2,cym=(V0+V1)/2;
   B.ctr0=new T3.Vector3((u0+u1)/2,.25,-(v0+v1)/2);B.ctr=B.ctr0.clone().add(B.pan||new T3.Vector3());B.span=Math.max(u1-u0,v1-v0)+2;
   /* bryła dioramy: trawa na górze, warstwy ziemi po bokach */
@@ -25092,7 +25097,7 @@ function rebuild(B){
   /* pochodnie na wieżach nocą (najwyżej 4 światła) */
   B.torch=[];B.posts.slice(0,4).forEach(p=>{const L=new T3.PointLight('#ffad5c',0,2.6,2);L.position.set(p.g.position.x,(p.g.userData.top||1)+.05,p.g.position.z);grp.add(L);B.torch.push(L);});
   /* cień słońca na całą dioramę */
-  const s=B.sun.shadow.camera,hs=Math.max(U1-U0,V1-V0)*.62;s.left=-hs;s.right=hs;s.top=hs;s.bottom=-hs;s.near=.5;s.far=60;s.updateProjectionMatrix();
+  const s=B.sun.shadow.camera,hs=Math.max(Math.min(U1-U0,u1-u0+32),Math.min(V1-V0,v1-v0+32))*.62;   /* v270: cień tylko wokół bazy (większa wyspa nie rozmywa cienia) */s.left=-hs;s.right=hs;s.top=hs;s.bottom=-hs;s.near=.5;s.far=60;s.updateProjectionMatrix();
   B.sun.target.position.copy(B.ctr0);
   if(!B.dist)B.dist=Math.max(5,B.span*1.55);
   B.ext={U0,U1,V0,V1};try{if(B.S3&&B.S3.fog){const W=Math.max(U1-U0,V1-V0);B.S3.fog.near=Math.max(30,W*1.9);B.S3.fog.far=Math.max(90,W*5);}}catch(e){}
