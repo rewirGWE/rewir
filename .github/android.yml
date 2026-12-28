@@ -1,0 +1,62 @@
+# Rewir – budowanie aplikacji na Androida w chmurze GitHuba (bez Android Studio).
+# Uruchamianie: GitHub → zakładka Actions → "Rewir Android" → Run workflow.
+# Wynik: w uruchomieniu, na dole w "Artifacts": rewir-debug-apk (do instalacji na telefonie) i, jeśli dodałeś sekrety podpisu, rewir-release-aab (do Google Play).
+name: Rewir Android
+on:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: natywna
+    env:
+      KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Licencje Android SDK (SDK jest już na runnerze)
+        run: yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+      - name: Biblioteki
+        run: npm install --no-audit --no-fund
+      - name: Projekt Androida
+        run: npx cap add android
+      - name: Ikony
+        run: npx --yes @capacitor/assets generate --android
+      - name: Zgoda na powiadomienia (Android 13+) w MainActivity
+        run: cp ustawienia/MainActivity.java android/app/src/main/java/pl/rewir/gra/MainActivity.java
+      - name: Numer wersji (rośnie z każdym uruchomieniem)
+        run: sed -i "s/versionCode 1/versionCode ${{ github.run_number }}/" android/app/build.gradle
+      - name: Synchronizacja
+        run: npx cap sync android
+      - name: APK do testów
+        working-directory: natywna/android
+        run: ./gradlew assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rewir-debug-apk
+          path: natywna/android/app/build/outputs/apk/debug/*.apk
+      - name: AAB dla Google Play (tylko gdy są sekrety podpisu)
+        if: env.KS_B64 != ''
+        working-directory: natywna/android
+        run: |
+          ./gradlew bundleRelease --no-daemon
+          echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+          jarsigner -keystore "$RUNNER_TEMP/upload.jks" -storepass "$KS_PASS" -keypass "$KEY_PASS" \
+            -signedjar "$RUNNER_TEMP/rewir-release.aab" app/build/outputs/bundle/release/app-release.aab "$KEY_ALIAS"
+          jarsigner -verify "$RUNNER_TEMP/rewir-release.aab" | head -3
+          cp "$RUNNER_TEMP/rewir-release.aab" "$GITHUB_WORKSPACE/rewir-release.aab"
+      - uses: actions/upload-artifact@v4
+        if: env.KS_B64 != ''
+        with:
+          name: rewir-release-aab
+          path: rewir-release.aab
