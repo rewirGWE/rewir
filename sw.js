@@ -1,7 +1,7 @@
 /* Rewir – plik offline (service worker). v187: three.js w pamięci telefonu.
    Strona gry: najpierw internet (żeby nowe wersje przychodziły od razu), bez sieci kopia z telefonu.
    Mapy pobrane w „Mapy offline” podawane są z pamięci telefonu. */
-const SHELL='linia-shell-v1',STATIC='linia-static-v3',TILES='linia-tiles-v1';
+const SHELL='linia-shell-v2',STATIC='linia-static-v3',TILES='linia-tiles-v1';
 const LOCAL=['./','manifest.webmanifest','icon-192.png','icon-512.png','icon-maskable-512.png','apple-touch-icon.png','favicon.png','polityka-prywatnosci.html'];
 const CDN=['https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css','https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js',
   'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js'];   /* v187: grafika 3D (trasa 3D, modele budynków) też działa bez internetu */
@@ -59,10 +59,18 @@ self.addEventListener('fetch',e=>{
   /* pozostałe (pogoda, wysokości, AI): zwykły internet */
 });
 
-/* v190: powiadomienia push (rekord, wiadomość, znajomy, zaproszenie na zjazd) */
+/* v190: powiadomienia push (rekord, wiadomość, znajomy, zaproszenie na zjazd)
+   v191: język gry przychodzi ze strony (postMessage) i tłumaczy powiadomienia po angielsku */
+const LANGC='rewir-lang';
+self.addEventListener('message',e=>{const l=e.data&&e.data.rewirLang;if(l==='pl'||l==='en')e.waitUntil(caches.open(LANGC).then(c=>c.put('/__lang',new Response(l))));});
+async function swLang(){try{const c=await caches.open(LANGC);const r=await c.match('/__lang');return r?await r.text():'pl';}catch(_){return 'pl';}}
+const PEN={'🏁 Ktoś pobił Twój rekord':'🏁 Someone beat your record','Nowa wiadomość w Rewirze':'New message in Rewir','🤝 Nowy znajomy':'🤝 New friend','🚵 Zaproszenie na wspólny zjazd':'🚵 Group ride invitation','Rewir: termin':'Rewir: date'};
+const PRE=[[/^(.+) przejechał „(.+)” w (.+)\. Odbijesz\?$/,'$1 rode “$2” in $3. Will you take it back?'],[/^(.+) dodał Cię do znajomych w Rewirze\.$/,'$1 added you as a friend in Rewir.'],[/^(.+) zaprasza Cię: „(.+)”, (.+)\.$/,'$1 invites you: “$2”, $3.']];
+function pen(s){s=String(s||'');if(PEN[s])return PEN[s];for(const [r,t] of PRE)if(r.test(s))return s.replace(r,t);return s;}
 self.addEventListener('push',e=>{
   let d={};try{d=e.data?e.data.json():{};}catch(_){d={title:'Rewir',body:e.data?e.data.text():''};}
-  e.waitUntil(self.registration.showNotification(d.title||'Rewir',{body:d.body||'',tag:d.tag||'rewir',renotify:true,icon:'icon-192.png',badge:'favicon.png',data:{url:d.url||'/'}}));
+  e.waitUntil(swLang().then(l=>{const en=l==='en';const t=d.title||'Rewir',b=d.body||'';
+    return self.registration.showNotification(en?pen(t):t,{body:en&&d.tag&&!/^czat-/.test(d.tag)?pen(b):b,tag:d.tag||'rewir',renotify:true,icon:'icon-192.png',badge:'favicon.png',data:{url:d.url||'/'}});}));
 });
 self.addEventListener('notificationclick',e=>{
   e.notification.close();const url=new URL((e.notification.data&&e.notification.data.url)||'/',self.location.origin).href;
