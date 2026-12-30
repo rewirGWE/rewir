@@ -22,7 +22,7 @@
 <meta property="og:description" content="Zjazdy na czas, obrona bazy przed zombie, mistrzostwa i wyzwania ze znajomymi. Wejdź i pobij mój czas!">
 <meta property="og:url" content="https://rewir-gra.netlify.app/">
 <link rel="canonical" href="https://rewir-gra.netlify.app/">
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebApplication", "name": "Rewir", "alternateName": "Rewir – gra rowerowa", "url": "https://rewir-gra.netlify.app/", "applicationCategory": "GameApplication", "applicationSubCategory": "Gra GPS dla rowerzystów MTB i DH", "operatingSystem": "Android, iOS, przeglądarka internetowa", "inLanguage": ["pl", "en"], "isAccessibleForFree": false, "description": "Aplikacja dla rowerzystów MTB i DH połączona z grą GPS: zjazdy na czas, generator tras, mistrzostwa z wirtualnymi rywalami i baza broniona przed zombie, którą rozwijają prawdziwe przejazdy.", "image": "https://rewir-gra.netlify.app/og.jpg", "offers": {"@type": "Offer", "price": "19.00", "priceCurrency": "PLN", "url": "https://rewir-gra.netlify.app/kup.html", "availability": "https://schema.org/InStock"}}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebApplication", "name": "Rewir", "alternateName": "Rewir – gra rowerowa", "url": "https://rewir-gra.netlify.app/", "applicationCategory": "GameApplication", "applicationSubCategory": "Gra GPS dla rowerzystów MTB i DH", "operatingSystem": "Android, iOS, przeglądarka internetowa", "inLanguage": ["pl", "en"], "isAccessibleForFree": false, "description": "Aplikacja dla rowerzystów MTB i DH połączona z grą GPS: zjazdy na czas, generator tras, mistrzostwa z wirtualnymi rywalami i baza broniona przed zombie, którą rozwijają prawdziwe przejazdy.", "image": "https://rewir-gra.netlify.app/og.jpg", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "PLN", "url": "https://rewir-gra.netlify.app/", "availability": "https://schema.org/InStock"}}</script>
 <meta property="og:image" content="https://rewir-gra.netlify.app/og.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -321,6 +321,14 @@ try{var st=document.createElement('style');st.textContent='.rdT::after{content:"
     b.onclick=function(){var on=!(NB.bgGame&&NB.bgGame());NB.setBgGame&&NB.setBgGame(on);lab();if(on)try{alert(EN()?'Background mode on: Android shows a notification and keeps GPS running with the screen off (uses more battery).':'Gra w tle: Android pokazuje stałe powiadomienie i utrzymuje GPS oraz grę przy wygaszonym ekranie (większe zużycie baterii). Wyłączone = GPS i gra mogą się zatrzymać po wygaszeniu ekranu.');}catch(e){}};
     w.parentNode.appendChild(b);};
   if(NB.geo){setInterval(addTg,2000);}
+  /* v278: dane dla widżetu – gra zapisuje je w pamięci aplikacji (wtyczka Preferences), widżet je odczytuje */
+  var PR=P('Preferences');
+  if(PR&&PR.set){
+    var wpush=function(){try{var f=window.__widgetData,d=f&&f();if(d)PR.set({key:'rw_widget',value:JSON.stringify(d)});}catch(e){}};
+    setInterval(wpush,5000);setTimeout(wpush,2500);
+    document.addEventListener('visibilitychange',wpush);window.addEventListener('pagehide',wpush);
+    NB.widget=true;
+  }
   /* ekran nie gaśnie w czasie nagrywania */
   var KA=P('KeepAwake');
   if(KA&&!(navigator.wakeLock&&navigator.wakeLock.request)){
@@ -7394,6 +7402,14 @@ badge();
 /* ===== v243: KOMANDOSI Z BAZY: oddział wychodzi bramą i szuka zombie w promieniu 1 km jak śmigłowiec; ranni wracają ===== */
 (function(){
 const KMAX=8,KCOST=60,KHP=70,KSPD=1.35,KRNG=3.4,KDMG=4,KRATE=2.4,KR=25;
+/* v278: klasy żołnierzy. Szturmowiec = dotychczasowy komandos (bez koszar); pozostałe klasy szkolą Koszary (budynek z Rozbuduj w 3D) */
+const CLS={sz:{n:'Szturmowiec',ic:'🎖️',cost:60,hp:70,dmg:4,rate:2.4,rng:3.4,spd:1.35,cap:24},
+  ck:{n:'Ciężki strzelec',ic:'🔫',cost:110,hp:95,dmg:6,rate:3.2,rng:4,spd:1,cap:6},
+  md:{n:'Medyk',ic:'⛑️',cost:90,hp:60,dmg:1.5,rate:1.5,rng:3,spd:1.35,cap:3},
+  ln:{n:'Łącznościowiec',ic:'📡',cost:150,hp:60,dmg:3,rate:2,rng:3.4,spd:1.35,cap:2}};
+const kcl=u=>CLS[u.cl]||CLS.sz,khp=u=>kcl(u).hp;
+const kbar=()=>{try{return window.__fortN?window.__fortN('barracks'):0;}catch(e){return 0;}};
+const kmax=()=>Math.min(24,KMAX+4*Math.floor(kbar()));
 const S={t:0,goal:null,pi:0,dt:0};
 function K(){if(!GD.kom||typeof GD.kom!=='object')GD.kom={u:[],out:false,kills:0,lost:0,seq:0};const k=GD.kom;if(!Array.isArray(k.u))k.u=[];return k;}
 function home(i){const P=window.__gate&&window.__gate.pts();if(!P)return null;const r=Math.floor(i/4),c=(i%4)-1.5;return [P.inn[0]-P.d[0]*(.15+r*.32)+P.d[1]*c*.26,P.inn[1]-P.d[1]*(.15+r*.32)+P.d[0]*c*.26];}
@@ -7401,7 +7417,7 @@ function near(x,y,R){let b=null,bd=R;for(const z of gBugs){if(z.hp<=0||z.emg>0||
 const KRH=2;
 /* rehabilitacja liczona w odparte fale (GD.wave rośnie o 1 po każdej): po 2 falach komandos ma pełne zdrowie i sam idzie z powrotem do walki */
 function rehab(k){const w=GD.wave|0;if(k.lw==null||w<k.lw)k.lw=w;if(w>k.lw){const dw=w-k.lw;k.lw=w;let back=0;
-  for(const u of k.u)if(u.rh>0){u.rh=Math.max(0,u.rh-dw);if(u.rh>0)u.hp=Math.max(u.hp,KHP*.65);else{u.rh=0;u.hp=KHP;back++;}}
+  for(const u of k.u)if(u.rh>0){u.rh=Math.max(0,u.rh-dw);if(u.rh>0)u.hp=Math.max(u.hp,khp(u)*.65);else{u.rh=0;u.hp=khp(u);back++;}}
   if(back){gToast('Komandos po rehabilitacji wraca do walki.');gRep('info','Komandos zakończył rehabilitację (2 fale) i wraca do walki.');}}}
 function step(dt){
   const k=K();rehab(k);if(!k.u.length||!GD.base)return;const G=window.__gate,P=G&&G.pts();if(!P)return;const c=gUn(GD.base);
@@ -7410,13 +7426,14 @@ function step(dt){
     const z=uTgt(cx,cy,KR);if(z)S.goal=[z.x,z.y];
     else{const ring=a=>[c[0]+Math.cos(a)*9,c[1]+Math.sin(a)*9],a0=Math.atan2(P.d[1],P.d[0]);let q=ring(a0+S.pi*Math.PI/3);if(go.length&&Math.hypot(cx-q[0],cy-q[1])<2.2){S.pi++;q=ring(a0+S.pi*Math.PI/3);}S.goal=q;}}
   for(let i=0;i<k.u.length;i++){const u=k.u[i];u.cd=(u.cd||0)-dt;u.fl=Math.max(0,(u.fl||0)-dt);u.rp=(u.rp||0)-dt;
-    if(u.st!=='in'&&u.hp<KHP*.3&&!(u.rh>0)){u.rh=KRH;u.st='back';u.wq=null;gToast('Ranny komandos wraca do bazy na rehabilitację (2 fale).');gRep('info','Ranny komandos wrócił do bazy na rehabilitację (2 fale).');}
-    if(k.out&&u.st==='in'&&u.hp>KHP*.6&&!(u.rh>0)){u.st='go';u.wq=null;}
+    if(u.st!=='in'&&u.hp<khp(u)*.3&&!(u.rh>0)){u.rh=KRH;u.st='back';u.wq=null;gToast('Ranny komandos wraca do bazy na rehabilitację (2 fale).');gRep('info','Ranny komandos wrócił do bazy na rehabilitację (2 fale).');}
+    if(k.out&&u.st==='in'&&u.hp>khp(u)*.6&&!(u.rh>0)){u.st='go';u.wq=null;}
     if(!k.out&&u.st==='go'){u.st='back';u.wq=null;}
-    if(u.st==='in'&&!(u.rh>0))u.hp=Math.min(KHP,u.hp+3*dt);
+    if(u.st==='in'&&!(u.rh>0))u.hp=Math.min(khp(u),u.hp+3*dt);
+    if(u.cl==='md'&&u.st!=='in')for(const o of k.u){if(o!==u&&o.hp<khp(o)&&Math.hypot(o.x-u.x,o.y-u.y)<2.5)o.hp=Math.min(khp(o),o.hp+5*dt);}
     /* strzela do zombie w zasięgu (także w drodze powrotnej) */
-    const tg=near(u.x,u.y,KRNG);
-    if(tg){u.ang=Math.atan2(tg.y-u.y,tg.x-u.x);if(u.cd<=0){u.cd=1/KRATE*(.85+Math.random()*.3);tg.hp-=KDMG;if(tg.hp<=0&&!tg._kk){tg._kk=1;k.kills++;}u.fl=.06;
+    const CC=kcl(u),tg=near(u.x,u.y,CC.rng);
+    if(tg){u.ang=Math.atan2(tg.y-u.y,tg.x-u.x);if(u.cd<=0){u.cd=1/CC.rate*(.85+Math.random()*.3);tg.hp-=CC.dmg;if(tg.hp<=0&&!tg._kk){tg._kk=1;k.kills++;}u.fl=.06;
       if(gShots.length<90)gShots.push({x1:u.x+Math.cos(u.ang)*.3,y1:u.y+Math.sin(u.ang)*.3,x2:tg.x,y2:tg.y,t:.08,max:.08,seed:Math.random(),km:1});}}
     /* dokąd idzie */
     let gx=null,gy=null;
@@ -7428,7 +7445,7 @@ function step(dt){
       if(!f||(u.rp<=0&&Math.hypot(f.x-gx,f.y-gy)>1.2)){u.wq=uRoute(u.x,u.y,gx,gy);u.rp=1;}}
     else u.wq=null;
     if(u.wq&&u.wq.length){const w=u.wq[0];let go=true;if(w.c){u.xg=1;G.req();if(!G.open())go=false;}
-      if(go){const dx=w.x-u.x,dy=w.y-u.y,d=Math.hypot(dx,dy);if(d<.1){u.wq.shift();}else{const st=Math.min(d,KSPD*dt*(u.st==='back'&&u.hp<KHP*.3?.6:1));u.x+=dx/d*st;u.y+=dy/d*st;if(!tg)u.ang=Math.atan2(dy,dx);u.mv=1;}}
+      if(go){const dx=w.x-u.x,dy=w.y-u.y,d=Math.hypot(dx,dy);if(d<.1){u.wq.shift();}else{const st=Math.min(d,CC.spd*dt*(u.st==='back'&&u.hp<khp(u)*.3?.6:1));u.x+=dx/d*st;u.y+=dy/d*st;if(!tg)u.ang=Math.atan2(dy,dx);u.mv=1;}}
 }
     else{u.mv=0;if(u.st==='back'){const h=home(i);if(h&&Math.hypot(u.x-h[0],u.y-h[1])<.15)u.st='in';}}
     if(u.xg){if(u.wq&&u.wq.some(w=>w.c)||Math.hypot(u.x-P.g[0],u.y-P.g[1])<.9)G.req();else u.xg=0;}
@@ -7440,11 +7457,15 @@ function step(dt){
     gToast('Zginął komandos. W oddziale zostało {0}.'.replace('{0}',k.u.length));gRep('info','Zginął komandos z oddziału bazy (zostało '+k.u.length+').');if(!k.u.length)k.out=false;gSave();}
 }
 {const _g=gStep;gStep=function(dt){_g(dt);try{if(GR.phase==='def'&&GD.origin)step(dt);}catch(e){console.error(e);}};}
-window.__kom={get:K,max:KMAX,cost:KCOST,R:KR,hp:KHP,rh:KRH,
+window.__kom={get:K,get max(){return kmax();},cost:KCOST,R:KR,hp:KHP,rh:KRH,CLS:CLS,barr:kbar,
+  count(c){return K().u.filter(u=>(u.cl||'sz')===c).length;},
   send(){const k=K();if(!k.u.length)return 'Najpierw zrekrutuj komandosów.';k.out=true;S.t=0;gSave();return 'Komandosi wychodzą bramą na patrol (promień 1 km).';},
   recall(){const k=K();k.out=false;gSave();return 'Komandosi wracają do bazy.';},
-  recruit(n){const k=K();let m=0;for(let i=0;i<n&&k.u.length<KMAX&&GD.coins>=KCOST;i++){GD.coins-=KCOST;const h=home(k.u.length)||gUn(GD.base);k.u.push({id:++k.seq,x:h[0],y:h[1],hp:KHP,st:'in',ang:0});m++;}
-    if(m){gSave();try{gUI();}catch(e){}return 'Nowy komandos w oddziale ({0}/{1}).'.replace('{0}',k.u.length).replace('{1}',KMAX);}return GD.coins<KCOST?'Brakuje monet ({0}).'.replace('{0}',KCOST):'';}};
+  recruit(n,cl){cl=cl||'sz';const C=CLS[cl];if(!C)return '';const k=K();
+    if(cl!=='sz'&&kbar()<1)return 'Tę klasę szkolą Koszary. Zbuduj je w Rozbuduj.';
+    if(k.u.filter(u=>(u.cl||'sz')===cl).length>=C.cap&&cl!=='sz')return 'Limit klasy: '+C.cap+'.';
+    let m=0;for(let i=0;i<n&&k.u.length<kmax()&&GD.coins>=C.cost&&(cl==='sz'||k.u.filter(u=>u.cl===cl).length<C.cap);i++){GD.coins-=C.cost;const h=home(k.u.length)||gUn(GD.base);k.u.push({id:++k.seq,x:h[0],y:h[1],hp:C.hp,st:'in',ang:0,cl:cl});m++;}
+    if(m){gSave();try{gUI();}catch(e){}return C.n+' w oddziale ({0}/{1}).'.replace('{0}',k.u.length).replace('{1}',kmax());}return k.u.length>=kmax()?'Oddział pełny. Koszary dodają +4 miejsca.':GD.coins<C.cost?'Brakuje monet ({0}).'.replace('{0}',C.cost):'';}};
 /* mapa: komandosi, błysk przy strzale, zasięg patrolu */
 {const _d=gDraw;gDraw=function(){_d();try{
   if(GR.phase!=='def'||!GD.origin||!GD.kom||!GD.kom.u||!GD.kom.u.length)return;const p0=gP(0,0),p1=gP(1,0),s=Math.abs(p1.x-p0.x);if(s<2.5)return;const c=gctx;c.save();
@@ -7454,7 +7475,7 @@ window.__kom={get:K,max:KMAX,cost:KCOST,R:KR,hp:KHP,rh:KRH,
     c.strokeStyle='#22261f';c.lineWidth=Math.max(1,s*.05);c.beginPath();c.moveTo(0,0);c.lineTo(r*2.4,0);c.stroke();
     if(u.fl>0){c.fillStyle='rgba(255,210,120,.95)';c.beginPath();c.arc(r*2.6,0,r*.8,0,7);c.fill();}
     c.fillStyle='#3f5f2e';c.beginPath();c.arc(0,0,r,0,7);c.fill();c.fillStyle='#c9b458';c.beginPath();c.arc(-r*.15,0,r*.45,0,7);c.fill();c.restore();
-    if(u.hp<KHP){const w=Math.max(10,s*.5);c.fillStyle='rgba(0,0,0,.5)';c.fillRect(q.x-w/2,q.y-r*2.2,w,3);c.fillStyle=u.hp/KHP>.4?'#4fbf5a':'#e0443a';c.fillRect(q.x-w/2,q.y-r*2.2,w*Math.max(0,u.hp/KHP),3);}}
+    if(u.hp<khp(u)){const w=Math.max(10,s*.5);c.fillStyle='rgba(0,0,0,.5)';c.fillRect(q.x-w/2,q.y-r*2.2,w,3);c.fillStyle=u.hp/khp(u)>.4?'#4fbf5a':'#e0443a';c.fillRect(q.x-w/2,q.y-r*2.2,w*Math.max(0,u.hp/KHP),3);}}
   c.restore();}catch(e){}};}
 })();
 
@@ -8425,6 +8446,7 @@ function heliBuy(){
   GD.helis.push({id:Date.now()+Math.floor(Math.random()*1e3),rid:null,x:x,y:y,hx:x,hy:y,ang:0,vx:0,vy:0,cd:0,fl:0,fs:0,ph:Math.random()*6,z:0,rot:0,alert:0,pad:1,bought:1});
   gRep('info','Zbudowano śmigłowiec bojowy na lotnisku ('+(n+1)+'/'+GHELI.max+').');gToast('Śmigłowiec gotowy na lotnisku.');gSave();return '';
 }
+window.__heliBuy=heliBuy;
 function wHtml(){
   const I=inf(),ap=I.ap,has=ap&&ap.keys&&ap.keys.length,n=bought().length;
   let h='<div class="sec">Śmigłowce</div><div class="gb"><div><b>Śmigłowiec bojowy</b> <small>'+n+'/'+GHELI.max+' z lotniska · '+GHELI.dmg+' obr. × '+GHELI.rate+'/s · zasięg '+GHELI.range+'</small><p><small>Startuje z lotniska i broni okolicy bazy przed zombie. Koszt '+GHELI.cost+' monet'+(typeof gRT==='function'?gRT(GRT.heli):'')+'. Śmigłowce przy trasach (Apache) powstają same i liczą się osobno.</small></p></div><button class="btn alt" data-wx="heli"'+(!has||n>=GHELI.max||GD.coins<GHELI.cost?' disabled':'')+'>Zbuduj</button></div>';
@@ -12118,6 +12140,7 @@ window.__foxMove={get:id=>{freeze();return item(id)||null;},
   cand:()=>{const sh=foxShape();if(!sh)return [];const out=[],seen={};for(const key of CS){const ci=key.indexOf(','),i=+key.slice(0,ci),j=+key.slice(ci+1);
     for(const [di,dj] of [[0,-1],[1,0],[0,1],[-1,0]]){const a=i+di,b=j+dj,k2=a+','+b;if(cIn(a,b)||seen[k2])continue;seen[k2]=1;const own=!!GD.cells[gKey(sh.c[0]+a,sh.c[1]+b)];out.push([a,b,own?AREAC:CELLC,own?1:0]);}}return out;}};
 window.__foxEd={CAT:CAT,cellItems:k=>{const sh=foxShape();if(!sh)return [];const p=gUn(k);return itemsAtCell(p[0]-sh.c[0],p[1]-sh.c[1]);},placeAt:(kind,k)=>{const sh=foxShape();if(!sh)return 'Baza jeszcze się buduje.';const p=gUn(k);return placeAt(kind,p[0]-sh.c[0],p[1]-sh.c[1]);},sellItem:sellItem,moveItem:moveItem,removeItem:id=>{freeze();const f=fortSt(),i=(f.items2||[]).findIndex(x=>x.id===id);if(i>=0){f.items2.splice(i,1);bump();}},ED:ED,setEdit:setEdit,place:place,buyCell:buyCell,upgradeWall:upgradeWall,valid:valid,freeze:freeze,view:view0,pick:pick,toLocal:toLocal,T:{map:map,gLL:gLL,gP:gP,setTab:setTab,GR:GR,GD:()=>GD}};
+window.__fortN=k=>{const sh=foxShape();if(!sh)return 0;let n=0;for(const o of sh.o)if(o.k===k)n+=(window.__fortLW?window.__fortLW(o):1);return n;};
 window.__b3src={shape:()=>foxShape(),segHP:o=>segHP(o),segMax:()=>segMax(),wall:()=>wallSt(),fort:()=>fortSt()};
 })();
 
@@ -13074,7 +13097,11 @@ setInterval(()=>{if(GD&&GD.base&&GD.origin&&GD.plotSet!==1&&tab==='game'&&GR.pha
 })();
 /* ===== v123–v125: BEZPIECZNY ZAPIS, BATERIA I PŁYNNOŚĆ, UCZCIWY GPS ===== */
 (function(){
-const BUILD='v271';
+/* v278: dane dla widżetu na ekranie głównym (aplikacja na Androida). Zwykła przeglądarka tego nie używa. */
+window.__widgetData=function(){try{const W=window.__wallSt?window.__wallSt():null,nx=Number.isFinite(GD.nextWaveAt)?GD.nextWaveAt:0;
+  return {v:1,t:Date.now(),next:nx,wave:GD.wave|0,active:GW.state==='active',coins:Math.round(GD.coins||0),
+    wall:W&&W.max?Math.round(100*W.hp/W.max):-1,hq:W&&W.hqMax?Math.round(100*W.hq/W.hqMax):-1,cells:gCount(),lvl:gLevel(GD.xp||0),name:String(GD.vname||'')};}catch(e){return null;}};
+const BUILD='v278';
 /* ---------- v123: zapis, który nie zawodzi po cichu ---------- */
 let banner=null;
 function warn(msg){if(!banner){banner=document.createElement('div');banner.id='saveWarn';banner.style.cssText='position:fixed;left:8px;right:8px;top:calc(env(safe-area-inset-top,0px) + 8px);z-index:5000;padding:12px 14px;border-radius:14px;background:#b3261e;color:#fff;font:700 14px var(--f-body,sans-serif);box-shadow:0 10px 30px rgba(0,0,0,.45)';document.body.appendChild(banner);banner.onclick=()=>{banner.remove();banner=null;};}banner.textContent=msg;}
@@ -18623,7 +18650,7 @@ function dev(){let d=store.get(DK,'');if(!/^[a-z0-9]{8,40}$/i.test(d)){d='d'+Mat
   if(old)store.set(LK,{zal:1,t:Date.now()});store.set(FK,Date.now());})();
 const owned=()=>{const L=lic();return !!(L&&(L.zal||(L.kod&&L.ok!==false)));};
 const left=()=>Math.max(0,((+store.get(FK,0))||Date.now())+TRIAL-Date.now());
-const locked=()=>!owned()&&left()<=0;
+const locked=()=>false; /* v278: gra darmowa, zarabiamy na reklamach – brak blokady po okresie próbnym */
 const normK=k=>{const s=String(k||'').toUpperCase().replace(/[^A-Z0-9]/g,'');const t=s.startsWith('RW')?s.slice(2):s;return t.length===12?'RW-'+t.slice(0,4)+'-'+t.slice(4,8)+'-'+t.slice(8):'';};
 async function call(m,p,b){if(!LB)throw new Error('Aktywacja działa na stronie gry, z internetem.');const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),12000);
   try{const r=await fetch(LB+'/api/'+p,{method:m,headers:{'content-type':'application/json'},body:b?JSON.stringify(b):undefined,cache:'no-store',signal:ctl.signal});let j={};try{j=await r.json();}catch(e){}
@@ -18662,7 +18689,7 @@ function wall(){if(document.getElementById('payOv'))return;const o=document.crea
     try{await activate(o.querySelector('#payK').value);m.className='msg ok';m.textContent='Gotowe!';setTimeout(()=>o.remove(),600);}catch(e){m.className='msg bad';m.textContent=e.message;}finally{b.disabled=false;}};
   o.querySelector('#payA').onclick=go;o.querySelector('#payK').addEventListener('keydown',e=>{if(e.key==='Enter')go();});}
 function bar(){const p=document.getElementById('tab-home');if(!p)return;let b=document.getElementById('trialBar');
-  if(owned()||locked()){if(b)b.remove();return;}
+  if(true){if(b)b.remove();return;}
   const h=Math.ceil(left()/3600e3),txt=h>48?'zostały '+Math.ceil(h/24)+' dni':h>24?'zostało 2 dni':h>1?'zostało '+h+' godz.':'została niecała godzina';
   if(!b){b=document.createElement('div');b.id='trialBar';p.insertBefore(b,p.firstChild);}
   const soft=h>48;b.classList.toggle('soft',soft);
@@ -18673,7 +18700,7 @@ function ui(){if(locked())wall();else{const o=document.getElementById('payOv');i
 function help(){const p=document.getElementById('tab-help');if(!p)return;let d=document.getElementById('licBox');if(!d){d=document.createElement('div');d.id='licBox';d.style.cssText='margin:0 0 12px;padding:12px;border-radius:14px;border:1px solid var(--line);font:500 14px var(--f-body,sans-serif)';p.insertBefore(d,p.firstChild);}
   const L=lic();d.innerHTML=L&&L.zal?'<b>🏅 Założyciel</b><br>Grałeś przed premierą, więc gra jest Twoja za darmo. Dziękuję!':
    L&&L.kod&&L.ok!==false?'<b>✅ Gra kupiona</b><br>Kod: <code style="font-weight:700;letter-spacing:.05em">'+L.kod+'</code>. Zachowaj go: działa na 3 urządzeniach.':
-   '<b>Wersja próbna</b><br>'+(locked()?'Okres próbny się skończył.':'Do końca: '+Math.ceil(left()/3600e3)+' godz.')+' <a href="kup.html">Kup grę za '+PRICE+'</a>';}
+   '<b>🎮 Gra darmowa</b><br>Wszystkie funkcje są dostępne bez opłat.';}
 /* link z zakupu: …/#kod=RW-XXXX-XXXX-XXXX */
 async function fromHash(){const m=(location.hash||'').match(/^#kod=([A-Za-z0-9-]{10,24})$/);if(!m)return;try{history.replaceState(null,'',location.pathname+location.search);}catch(e){}
   try{await activate(m[1]);}catch(e){wall();const i=document.getElementById('payK');if(i)i.value=normK(m[1]);const ms=document.getElementById('payM');if(ms){ms.className='msg bad';ms.textContent=e.message;}}}
@@ -18872,7 +18899,7 @@ function html(){
   const o=OL();
   h+='<div class="pfHero" aria-hidden="true">'+E(D.icon)+'</div><h2 id="pfH" tabindex="-1" style="text-align:center">'+T('Gotowe, ','Done, ')+E(D.nick)+'!</h2>';
   if(D.res==='new'&&o&&o.key)h+='<p class="pfMu">'+T('To Twój kod odzyskiwania. Zapisz go (wystarczy zrzut ekranu). Dzięki niemu odzyskasz profil i wyniki na nowym telefonie. Nie pokazuj go nikomu.','This is your recovery code. Save it (a screenshot is enough). It gets your profile and results back on a new phone. Don\'t show it to anyone.')+'</p><div class="pfKey">'+E(o.key)+'</div><div class="pfAct"><button type="button" class="btn alt" data-pf-copy>'+T('Kopiuj kod','Copy code')+'</button><button type="button" class="btn" data-pf-x>'+T('Zaczynamy','Let\'s ride')+'</button></div>';
-  else h+='<p class="pfMu" style="text-align:center">'+(D.res==='ok'?T('Profil zapisany.','Profile saved.'):T('Profil jest w telefonie. Połączę go z grą online, gdy złapiesz internet.','Your profile is saved on your phone. I\'ll connect it to the online game when you\'re back online.'))+'</p><div class="pfAct"><button type="button" class="btn" data-pf-x>'+T('Zaczynamy','Let\'s ride')+'</button></div>';
+  else h+='<p class="pfMu" style="text-align:center">'+(D.res==='ok'?T('Profil zapisany.','Profile saved.'):T('Profil jest w telefonie. Połączę go z grą online, gdy serwer lub internet znów zadziałają.','Your profile is saved on your phone. I\'ll connect it to the online game once the server or your connection is back.'))+'</p><div class="pfAct"><button type="button" class="btn" data-pf-x>'+T('Zaczynamy','Let\'s ride')+'</button></div>';
   return h;
 }
 function pfHome(){/* v212 */
@@ -18949,7 +18976,7 @@ async function online(){
   try{
     if(o.key){const r=await api('POST','profile',b);Object.assign(o,{nick:r.nick,icon:r.icon});osave();p.pend=0;save(p);return 'ok';}
     const r=await api('POST','register',b);Object.assign(o,{key:r.key,pid:r.pid,nick:r.nick,icon:r.icon});osave();p.pend=0;save(p);return 'new';
-  }catch(e){if(e&&(e.net||e.message==='offline'))return 'off';return {err:(e&&e.message)||'?'};}
+  }catch(e){if(e&&(e.net||e.message==='offline'))return 'off';const st=e&&e.status|0;if(!st||st>=500||st===429||st===408)return 'off';return {err:(e&&e.message)||'?',status:st};}
 }
 async function finish(btn){
   const p=P();Object.assign(p,{v:1,nick:D.nick,icon:D.icon,st:D.st||'',bk:D.bk||'',rg:D.rg||'',bp:D.bp||'',vname:D.vname,done:p.done||Date.now(),pend:1});save(p);
@@ -18958,7 +18985,8 @@ async function finish(btn){
   try{if(GD&&D.vname&&GD.vname!==D.vname){GD.vname=D.vname;try{gSave();}catch(e){}}}catch(e){}
   const r=await online();
   if(r&&r.err){btn.disabled=false;btn.textContent=mode==='edit'?T('Zapisz profil','Save profile'):T('Załóż profil','Create profile');
-    if(mode==='new'){step=0;draw();}err(r.err,'pfN');return;}
+    /* błąd danych (4xx): zostajemy na ostatnim kroku, nic nie kasujemy; do kroku z nickiem wracamy tylko gdy to jego dotyczy */
+    if(mode==='new'&&/nick|pseudonim|zajęt|taken|name/i.test(r.err||'')){step=0;draw();}err(r.err,'pfN');return;}
   D.res=typeof r==='string'?r:'off';
   if(mode==='edit'){close();toast(D.res==='off'?T('Profil zapisany w telefonie. Wyślę go, gdy wróci internet.','Profile saved on your phone. I\'ll send it when you\'re back online.'):T('Profil zapisany.','Profile saved.'));after();return;}
   step=STEPS;draw();
@@ -25027,7 +25055,7 @@ function zFarNature(B,sh,grp,U0,U1,V0,V1,u0,u1,v0,v1){
   if(gt){gx=gt.x+gt.w/2;gy=gt.y+gt.d/2;dx=gx-cx;dy=gy-cy;const l=Math.hypot(dx,dy)||1;dx/=l;dy/=l;hasG=true;}
   /* v271: ruiny apokalipsy — plan liczony przed drzewami, żeby las ich nie przykrywał */
   let RU=null;try{const R2=(()=>{let z=(Math.floor(U0*7+V0*11+u0*5)|0)^0x2f6e2b1;return()=>{z=(z+0x6D2B79F5)|0;let t=Math.imul(z^(z>>>15),1|z);t=(t+Math.imul(t^(t>>>7),61|t))^t;return((t^(t>>>14))>>>0)/4294967296;};})();
-    RU=zRuinPlan(R2,U0,U1,V0,V1,u0,u1,v0,v1,hasG?((x,y,rad)=>{const px=x-gx,py=y-gy,al=px*dx+py*dy,pe=Math.abs(px*dy-py*dx);return al>-2&&pe<rad+2.2;}):null);zRuinsBuild(B,grp,RU,R2);}catch(e){console.warn('ruiny',e);RU=null;}
+    RU=zRuinPlan(R2,U0,U1,V0,V1,u0,u1,v0,v1,hasG?((x,y,rad)=>{const px=x-gx,py=y-gy,al=px*dx+py*dy,pe=Math.abs(px*dy-py*dx);return al>-2&&pe<rad+2.2;}):null,(x,y)=>bTerrainHeight(B,x,y));zRuinsBuild(B,grp,RU,R2);}catch(e){console.warn('ruiny',e);RU=null;}
   const IN0=u0-3.4,IN1=u1+3.4,JN0=v0-3.4,JN1=v1+3.4,TR=[],RK=[],PR=Math.min(.36,820/Math.max(1,(U1-U0)*(V1-V0)));   /* v270: gęstość drzew skalowana do rozmiaru wyspy (limit ok. 800 instancji) */
   for(let i=Math.ceil(U0+.5);i<=Math.floor(U1-.5);i++)for(let j=Math.ceil(V0+.5);j<=Math.floor(V1-.5);j++){
     if(i>IN0&&i<IN1&&j>JN0&&j<JN1)continue;if(R()>PR)continue;
@@ -25081,11 +25109,11 @@ function zRuinRes(T3){
   zRuinC={tex:tex,wall:new T3.MeshStandardMaterial({map:tex,vertexColors:true,roughness:.97,metalness:0}),prop:new T3.MeshStandardMaterial({vertexColors:true,roughness:.95,metalness:.05})};
   return zRuinC;
 }
-function zRuinPlan(R,U0,U1,V0,V1,u0,u1,v0,v1,lane){
+function zRuinPlan(R,U0,U1,V0,V1,u0,u1,v0,v1,lane,hf){
   const cx=(u0+u1)/2,cy=(v0+v1)/2,hx=(u1-u0)/2+8,hy=(v1-v0)/2+8,E=[],area=(U1-U0)*(V1-V0);
   /* v272: gęstsze, czytelniejsze ruiny — więcej dzielnic na dużych wyspach */
   const want=Math.max(6,Math.min(14,Math.round(area/260)));
-  const free=(x,y,rad)=>{if(x<U0+rad+1||x>U1-rad-1||y<V0+rad+1||y>V1-rad-1)return false;if(Math.abs(x-cx)<hx+rad*.5&&Math.abs(y-cy)<hy+rad*.5)return false;if(lane&&lane(x,y,rad))return false;for(const e of E)if(Math.hypot(e.cx-x,e.cy-y)<e.rad+rad)return false;return true;};
+  const free=(x,y,rad)=>{if(x<U0+rad+1||x>U1-rad-1||y<V0+rad+1||y>V1-rad-1)return false;if(Math.abs(x-cx)<hx+rad*.5&&Math.abs(y-cy)<hy+rad*.5)return false;if(lane&&lane(x,y,rad))return false;if(hf){/* v278: dzielnice, wraki i hale tylko na płaskim terenie – nigdy pod wzniesieniem */const q=rad*.8;for(let a=0;a<8;a++){if(hf(x+Math.cos(a*.785)*q,y+Math.sin(a*.785)*q)>.08)return false;}if(hf(x,y)>.08)return false;}for(const e of E)if(Math.hypot(e.cx-x,e.cy-y)<e.rad+rad)return false;return true;};
   for(let t=0;t<120&&E.filter(e=>e.k==='d').length<want;t++){
     const x=U0+8+R()*(U1-U0-16),y=V0+8+R()*(V1-V0-16),a=(R()<.5?0:Math.PI/2)+(R()-.5)*.5,hl=4.4+R()*1.4;
     if(!free(x,y,hl+1.2))continue;E.push({k:'d',cx:x,cy:y,a:a,hl:hl,hw:3.7,rad:hl+1.2});}
@@ -25329,13 +25357,15 @@ function bTerrainHeight(B,x,v){
   const T=B.terrain;if(!T)return 0;
   const dx=x-T.cx,dz=v-T.cz,r=Math.hypot(dx,dz);
   if(r<T.flat)return 0;
+  /* v278: wzniesienia opadają do zera przy brzegu wyspy – nie widać przekroju bryły ani szczelin przy bokach */
+  let ef=1;if(T.U1!=null){const ed=Math.min(x-T.U0,T.U1-x,v-T.V0,T.V1-v),k=Math.max(0,Math.min(1,ed/7));ef=k*k*(3-2*k);if(ef<=0)return 0;}
   const edge=Math.min(1,Math.max(0,(r-T.flat)/Math.max(1,T.fade)));
   const smooth=edge*edge*(3-2*edge);
   let h=0;
   for(const q of T.hills){const ax=(x-q.x)/q.rx,az=(v-q.z)/q.rz;h+=q.h*Math.exp(-.5*(ax*ax+az*az));}
   const ridge=(Math.sin(x*.19+Math.sin(v*.11)*1.7)+Math.cos(v*.17-x*.07))*.13;
   const und=(Math.sin(x*.43+v*.21)*Math.cos(v*.37-x*.16))*.11;
-  h=(h+ridge+und)*smooth;
+  h=(h+ridge+und)*smooth*ef;
   return Math.max(0,h);
 }
 function bTerrainBuild(B,grp,U0,U1,V0,V1,u0,u1,v0,v1){
@@ -25347,7 +25377,7 @@ function bTerrainBuild(B,grp,U0,U1,V0,V1,u0,u1,v0,v1){
   /* duże, nieregularne wzniesienia z szerokimi zboczami */
   const spots=[[.18,.2],[.78,.18],[.16,.78],[.82,.8],[.5,.08],[.92,.5],[.08,.48],[.52,.94]];
   for(let i=0;i<spots.length;i++){const q=spots[i];hills.push({x:U0+W*q[0]+(rnd()-.5)*W*.08,z:V0+D*q[1]+(rnd()-.5)*D*.08,h:1.5+rnd()*2.2,rx:W*(.11+rnd()*.09),rz:D*(.12+rnd()*.1)});}
-  B.terrain={cx,cz,flat,fade:Math.max(7,Math.min(W,D)*.28),hills};
+  B.terrain={cx,cz,flat,fade:Math.max(7,Math.min(W,D)*.28),hills,U0,U1,V0,V1};
   const nx=Math.max(48,Math.min(88,Math.round(W*1.25))),nz=Math.max(48,Math.min(88,Math.round(D*1.25)));
   const pos=[],col=[],idx=[],c=new T3.Color();
   for(let j=0;j<=nz;j++)for(let i=0;i<=nx;i++){
@@ -25899,8 +25929,8 @@ function zUnitsInit(B){const T3=THREE,m=B.kmMat||(B.kmMat=new T3.MeshStandardMat
       else if(a.startsWith('tk:')){const q=a.split(':');msg=window.__tkCmd?window.__tkCmd(+q[1],q[2]):'';}
       else if(a==='km:out')msg=window.__kom.send();else if(a==='km:back')msg=window.__kom.recall();
       else if(a==='km:1')msg=window.__kom.recruit(1);else if(a==='km:all')msg=window.__kom.recruit(99);
-      else if(a==='rcn:go')msg=window.__rcn.start();else if(a==='rcn:stop')msg=window.__rcn.stop();else if(a==='rcn:map'){close3();return;}}catch(er){console.warn(er);}
-    if(msg)gToast(msg);B.gpSig='';zGatePanel(B,true);},true);}
+      else if(a.startsWith('ar:'))msg=zArsCmd(a);else if(a==='rcn:go')msg=window.__rcn.start();else if(a==='rcn:stop')msg=window.__rcn.stop();else if(a==='rcn:map'){close3();return;}}catch(er){console.warn(er);}
+    if(msg)gToast(msg);B.gpSig='';if(bBox(B).querySelector('.b3Ap')){B.apSig='';zArsPanel(B,true);}else zGatePanel(B,true);},true);}
 function zSoldiers(B,dt,now){if(!B.kb)return;let U=[];try{U=window.__kom?window.__kom.get().u:[];}catch(e){U=[];}
   const T3=THREE,I=zIsl(B),c0=B.sh.c[0],c1=B.sh.c[1],M4=B._m,q=B._q,e=B._e,p=B._p,sc=B._s,L4=B._l4||(B._l4=new T3.Matrix4()),P4=B._p4||(B._p4=new T3.Matrix4()),lq=B._lq||(B._lq=new T3.Quaternion()),le=B._le||(B._le=new T3.Euler()),lp=B._lp||(B._lp=new T3.Vector3()),one=B._one||(B._one=new T3.Vector3(1,1,1));
   let n=0;const s=1.42,H=.33*s,seen=new Set();
@@ -25921,7 +25951,7 @@ function zSoldiers(B,dt,now){if(!B.kb)return;let U=[];try{U=window.__kom?window.
   B.kb.count=n;B.kl.count=n*2;B.kb.instanceMatrix.needsUpdate=true;B.kl.instanceMatrix.needsUpdate=true;}
 function zSoldierFor(B,x,y){if(!B.ks)return null;let bs=null,bd=.7;for(const st of B.ks.values()){const d=Math.hypot(st.x-x,st.y-y);if(d<bd){bd=d;bs=st;}}return bs;}
 /* ===== v254: PANEL „OBRONA” – przestawianie wszystkich jednostek obronnych w widoku 3D ===== */
-function zDefTabs(cur){return '<div class="b3Chips" role="group" aria-label="'+T('Obrona','Defence')+'"><button type="button" data-dk="tab:def" aria-pressed="'+(cur==='def')+'"'+(cur==='def'?' class="on"':'')+'>🛡️ '+T('Rozmieszczenie','Positions')+'</button><button type="button" data-dk="tab:gate" aria-pressed="'+(cur==='gate')+'"'+(cur==='gate'?' class="on"':'')+'>🚪 '+T('Brama i wyjazd','Gate and sorties')+'</button></div>';}
+function zDefTabs(cur){return '<div class="b3Chips" role="group" aria-label="'+T('Obrona','Defence')+'"><button type="button" data-dk="tab:def" aria-pressed="'+(cur==='def')+'"'+(cur==='def'?' class="on"':'')+'>🛡️ '+T('Rozmieszczenie','Positions')+'</button><button type="button" data-dk="tab:gate" aria-pressed="'+(cur==='gate')+'"'+(cur==='gate'?' class="on"':'')+'>🚪 '+T('Brama i wyjazd','Gate and sorties')+'</button><button type="button" data-dk="tab:ars" aria-pressed="'+(cur==='ars')+'"'+(cur==='ars'?' class="on"':'')+'>🪖 '+T('Arsenał','Arsenal')+'</button></div>';}
 /* lista jednostek obronnych razem z miejscem w bazie (u,v = współrzędne lokalne widoku 3D) */
 function zDefList(B){const c0=B.sh.c[0],c1=B.sh.c[1],I=zIsl(B),inI=(x,y)=>{const u=x-c0,v=y-c1;return u>=I[0]-.5&&u<=I[1]+.5&&v>=I[2]-.5&&v<=I[3]+.5;},R={tw:[],it:[],sn:[],tk:[],he:[]};
   try{for(const t of (window.__defMv?window.__defMv.towers():[])){const p=gUn(t.k);if(!inI(p[0],p[1]))continue;R.tw.push({kind:'tw',id:t.k,ic:t.t==='m'?'🔫':'🚀',nm:t.t==='m'?'Minigun':T('Wieża rakietowa','Rocket tower'),u:p[0]-c0,v:p[1]-c1});}}catch(e){}
@@ -25977,7 +26007,7 @@ function zDefTap(B,rc){const T3=THREE,D=B.dm;if(!D)return;const pt=new T3.Vector
 function zDefInit(B){const box=bBox(B);
   if(!document.getElementById('b3DpCss')){const st=document.createElement('style');st.id='b3DpCss';st.textContent='#b3Wrap .b3Dp .b3Sec{font-weight:700;margin:10px 0 4px}#b3Wrap .b3Dp .b3Note{font-size:13px;opacity:.85;margin:0 0 6px;line-height:1.35}#b3Wrap .b3Dp .b3Row button{min-height:40px;padding:6px 12px}#b3Wrap .b3Dp .b3Dr>span[data-dk]{cursor:pointer;flex:1;min-width:0}#b3Wrap .b3Dp .b3Dr.b3On{outline:2px solid #f2c14e;outline-offset:-2px;background:rgba(242,193,78,.12);border-radius:10px}#b3Wrap .b3Dp .b3Dr small{display:block;opacity:.8;font-size:12px;line-height:1.3;margin-top:2px}#b3Wrap .b3Dp .b3Bt{display:flex;flex-direction:column;gap:6px;align-items:stretch;flex:0 0 124px}#b3Wrap .b3Dp .b3Bt button{font-size:13px;padding:6px 8px;line-height:1.2}#b3Wrap .b3Dp .b3Bt button:disabled{opacity:.5}#b3Wrap .b3Dp .b3Mx{opacity:.7;font-style:normal;text-align:center;font-size:12px}';document.head.appendChild(st);}
   box.addEventListener('click',e=>{const b=e.target.closest('[data-dk]');if(!b||!B||!B.alive)return;e.stopPropagation();if(b.disabled)return;const a=b.dataset.dk;
-    if(a==='tab:def'){zDefPanel(B);}else if(a==='tab:gate'){B.gpSig='';zGatePanel(B);}
+    if(a==='tab:def'){zDefPanel(B);}else if(a==='tab:gate'){B.gpSig='';zGatePanel(B);}else if(a==='tab:ars'){B.apSig='';zArsPanel(B);}
     else if(a==='back'){zDefCancel(B);}
     else if(a.startsWith('up:')){const q=a.split(':'),idv=q[1]==='tw'?q.slice(2).join(':'):+q[2];let msg='';try{msg=window.__defUp.do(q[1],idv);}catch(er){console.warn(er);msg=T('Nie udało się ulepszyć.','Could not upgrade.');}
       if(msg==='')gToast(T('⬆ Ulepszono!','⬆ Upgraded!'));else if(msg!=='*')gToast(msg);
@@ -26022,7 +26052,56 @@ function zGatePanel(B,keep){const G=window.__gate,K=window.__kom;if(!G||!G.pts()
   if(keep&&B.gpSig===sig){const box=bBox(B),t=box.querySelector('.rcnT'),m=h.match(/<span class="rcnT">([^<]*)<\/span>/);if(t&&m&&t.textContent!==m[1])t.textContent=m[1];return;}B.gpSig=sig;
   if(keep){const box=bBox(B);if(box.hidden||!box.querySelector('.b3Gp'))return;const st=box.scrollTop;box.innerHTML=h;box.scrollTop=st;return;}
   B.bm=false;B.sel=null;bShow(B,h);}
-function zGateRefresh(B,now){if(now-(B.gpT||0)<700)return;B.gpT=now;const box=bBox(B);if(!box.hidden&&box.querySelector('.b3Gp'))zGatePanel(B,true);}
+function zGateRefresh(B,now){if(now-(B.gpT||0)<700)return;B.gpT=now;const box=bBox(B);if(!box.hidden&&box.querySelector('.b3Gp'))zGatePanel(B,true);else if(!box.hidden&&box.querySelector('.b3Ap'))zArsPanel(B,true);}
+
+/* ===== v278: ARSENAŁ – kupowanie i szkolenie wszystkiego z widoku Bazy w 3D (bez zakładki Wojsko) ===== */
+function arsFix(){try{return window.__fortN?{bar:window.__fortN('barracks'),dh:window.__fortN('dhangar'),rw:window.__fortN('runway'),ct:window.__fortN('ctower')}:{bar:0,dh:0,rw:0,ct:0};}catch(e){return {bar:0,dh:0,rw:0,ct:0};}}
+/* największe skupisko żywych zombie w promieniu 30 kratek od bazy */
+function arsTarget(){if(!GD.base)return null;const c=gUn(GD.base),L=gBugs.filter(b=>b.hp>0&&!(b.emg>0)&&Math.hypot(b.x-c[0],b.y-c[1])<=30);let best=null,bn=0;
+  for(const b of L){let n=0;for(const o of L)if(Math.hypot(o.x-b.x,o.y-b.y)<3)n++;if(n>bn){bn=n;best=b;}}return best?{x:best.x,y:best.y,n:bn}:null;}
+const ARS_DR=70;
+function arsMech(){if(GD.mechs.length>=gMechMax())return T('Komplet mechów. Limit zależy od Koszar w Zapleczu.','Mech limit reached.');if((GD.era|0)<2)return T('Mechy odblokowuje epoka Gród.','Mechs unlock in the Hamlet era.');
+  if(GD.coins<GMECH.cost||!gHas(GRT.mech))return T('Brakuje monet lub surowców.','Not enough coins or materials.');const sp=gTankSpot();if(!sp)return T('Brak miejsca przy bramie.','No room by the gate.');
+  GD.coins-=GMECH.cost;gPay(GRT.mech);GD.mechs.push({id:Date.now()+Math.floor(Math.random()*1e3),x:sp.x,y:sp.y,dest:null,cd:0,rec:0,tr:0,face:1,tang:0});gSave();gUI();return T('Mech gotowy przy bramie. Wyślesz go dotykiem mapy.','Mech ready by the gate.');}
+function arsCmd(a){const F=arsFix(),K=window.__kom,q=a.split(':');
+  if(q[1]==='tk'){return window.__tkBuy&&window.__tkBuy(q[2])?'':T('Nie udało się kupić czołgu.','Could not buy the tank.');}
+  if(q[1]==='mech')return arsMech();
+  if(q[1]==='heli')return window.__heliBuy?window.__heliBuy():'';
+  if(q[1]==='cl')return K.recruit(1,q[2]);
+  if(q[1]==='dr'){if(!F.dh)return T('Zbuduj Hangar dronów w Rozbuduj.','Build a Drone hangar first.');const cap=F.dh*2+(F.rw?2:0);if((+GD.cvDr||0)>=cap)return T('Hangar jest pełny ('+cap+').','The hangar is full ('+cap+').');
+    if(GD.coins<ARS_DR)return T('Brakuje monet ('+ARS_DR+').','Not enough coins.');GD.coins-=ARS_DR;GD.cvDr=(+GD.cvDr||0)+1;gSave();return T('Dron zbudowany (masz '+GD.cvDr+').','Drone built ('+GD.cvDr+').');}
+  if(q[1]==='strike'){if((+GD.cvDr||0)<1)return T('Brak dronów w hangarze.','No drones in the hangar.');const t=arsTarget();if(!t)return T('Brak zombie w promieniu 30 kratek.','No zombies within 30 squares.');
+    GD.cvDr--;gSave();const c=gUn(GD.base);if(gShots.length<90)gShots.push({x1:c[0],y1:c[1],x2:t.x,y2:t.y,t:.7,max:.7,seed:Math.random(),tk:1});
+    setTimeout(()=>{let k=0;for(const b of gBugs)if(b.hp>0&&Math.hypot(b.x-t.x,b.y-t.y)<2.4){b.hp-=60;if(b.hp<=0)k++;}if(gShots.length<90)gShots.push({x1:t.x,y1:t.y,x2:t.x+.2,y2:t.y,t:.5,max:.5,seed:Math.random(),tk:1,spl:1});gToast(T('Dron uderzeniowy: zniszczone zombie '+k+'.','Strike drone: zombies destroyed '+k+'.'));},2500);
+    return T('Dron leci na skupisko ('+t.n+' zombie).','The drone is heading for a group ('+t.n+' zombies).');}
+  if(q[1]==='f35'||q[1]==='hc'){if(!K.count('ln'))return T('Potrzebny Łącznościowiec (szkolą go Koszary).','You need a Signaller (trained at the Barracks).');if(!F.rw)return T('Potrzebny Pas startowy (Rozbuduj).','You need a Runway (Build).');
+    const t=arsTarget();if(!t)return T('Brak zombie w promieniu 30 kratek.','No zombies within 30 squares.');
+    if(q[1]==='f35')return zzLaunch('bomb',t.x,t.y)?'':'';
+    return window.__hc.launch(t.x,t.y,q[2])?'':'';}
+  return '';}
+function zArsCmd(a){let m='';try{m=arsCmd(a)||'';}catch(e){console.warn(e);m=String(e&&e.message||e);}return m;}
+function zArsPanel(B,keep){if(!B||!B.sh)return;const K=window.__kom,F=arsFix(),co=bCoins(),k=K.get(),n=k.u.length,mx=K.max;
+  const bt=(a,l,ok,dis)=>'<button type="button"'+(ok?' class="ok"':'')+' data-gk="ar:'+a+'"'+(dis?' disabled':'')+'>'+l+'</button>';
+  let h=bHd('🪖 '+T('Arsenał','Arsenal'),false)+'<div class="b3Ap">'+zDefTabs('ars');
+  h+='<p class="b3Note">🪙 '+co+' · '+T('Wszystko kupisz tu, bez wracania do zakładki Wojsko. Budynki (Koszary, Hangar dronów, Pas startowy) stawiasz w Rozbuduj.','Buy everything here. Buildings (Barracks, Drone hangar, Runway) are placed in Build.')+'</p>';
+  h+='<div class="b3Sec">🛡️ '+T('Pojazdy','Vehicles')+'</div><div class="b3Btns">'
+    +bt('tk:pl','PL-01 · '+GPL.cost,1,co<GPL.cost)+bt('tk:c',T('Czołg · ','Tank · ')+GTANK.cost,0,co<GTANK.cost)+bt('mech',T('Mech · ','Mech · ')+GMECH.cost,0,co<GMECH.cost)+bt('heli',T('Śmigłowiec · ','Helicopter · ')+GHELI.cost,0,co<GHELI.cost)+'</div>'
+    +'<p class="b3Note">'+T('Czołgi i mechy stają przy bramie. Śmigłowiec wymaga lotniska z Zaplecza. Surowce potrzebne do zakupu pobiera gra.','Tanks and mechs park by the gate. The helicopter needs the Supplies airfield. The game takes the required materials.')+'</p>';
+  h+='<div class="b3Sec">🎖️ '+T('Koszary: żołnierze','Barracks: soldiers')+' · '+n+'/'+mx+' · '+T('Koszary: ','Barracks: ')+F.bar+'</div><div class="b3Btns">';
+  for(const c of ['sz','ck','md','ln']){const C=K.CLS[c],have=K.count(c);h+=bt('cl:'+c,C.ic+' '+C.n+' '+have+' · '+C.cost,c==='sz',n>=mx||co<C.cost||(c!=='sz'&&(F.bar<1||have>=C.cap)));}
+  h+='</div><p class="b3Note">'+T('Szturmowiec: dotychczasowy komandos. Ciężki strzelec: mocniejszy ogień, wolniejszy. Medyk: leczy towarzyszy w pobliżu. Łącznościowiec: pozwala wezwać F-35 i desant. Każde Koszary dodają 4 miejsca w oddziale (max 24).','Assault: the classic commando. Heavy: stronger fire, slower. Medic: heals nearby squadmates. Signaller: calls F-35 raids and the paradrop. Each Barracks adds 4 squad slots (max 24).')+'</p>';
+  const dc=+GD.cvDr||0,dcap=F.dh*2+(F.rw?2:0);
+  h+='<div class="b3Sec">🛩 '+T('Hangar dronów','Drone hangar')+' · '+dc+'/'+dcap+'</div><div class="b3Btns">'+bt('dr',T('Zbuduj dron · ','Build drone · ')+ARS_DR,0,!F.dh||dc>=dcap||co<ARS_DR)+bt('strike',T('Uderz dronem','Drone strike'),1,dc<1)+'</div>'
+    +'<p class="b3Note">'+(F.dh?T('Dron uderzeniowy leci w największe skupisko zombie w promieniu 30 kratek (60 obrażeń w promieniu 2,4). Hangar sam też składa drona co ok. 4 min.','The strike drone flies at the biggest zombie group within 30 squares (60 damage, radius 2.4). The hangar also assembles one every ~4 min.'):T('Najpierw zbuduj Hangar dronów w Rozbuduj.','Build a Drone hangar first.'))+'</p>';
+  const a=zzAir(),sg=K.count('ln')>0&&F.rw>0;
+  h+='<div class="b3Sec">✈️ '+T('Wsparcie z powietrza','Air support')+' · '+T('pula nalotów: ','raid pool: ')+a.pool+'</div><div class="b3Btns">'
+    +bt('f35',T('Nalot F-35','F-35 raid'),1,!sg||a.pool<1)+bt('hc:pool',T('Desant (1 nalot)','Paradrop (1 raid)'),0,!sg||a.pool<1)+bt('hc:coin',T('Desant · 500','Paradrop · 500'),0,!sg||co<500)+'</div>'
+    +'<p class="b3Note">'+(sg?T('Cel: największe skupisko zombie przy bazie.','Target: the biggest zombie group near the base.'):T('Wymaga Łącznościowca (Koszary) i Pasa startowego.','Needs a Signaller (Barracks) and a Runway.'))+'</p></div>';
+  const sig=h.replace(/\d+/g,'#').length+'|'+co+'|'+n+'|'+dc+'|'+a.pool+'|'+F.bar+F.dh+F.rw;
+  if(keep&&B.apSig===sig)return;B.apSig=sig;
+  if(keep){const box=bBox(B);if(box.hidden||!box.querySelector('.b3Ap'))return;const st=box.scrollTop;box.innerHTML=h;box.scrollTop=st;return;}
+  B.bm=false;B.sel=null;bShow(B,h);}
+window.__ars={cmd:a=>zArsCmd(a),panel:zArsPanel,target:arsTarget};
 function zSn(B,now){zBoomStep(B,now);if(!B.snM||!B.sh)return;let L=[];try{L=window.__snPos?window.__snPos():[];}catch(e){L=[];}const n=Math.min(SNMAX,L.length);if(!n&&!B.snN)return;
   const T3=THREE,M4=B._sm||(B._sm=new T3.Matrix4()),q=B._sq||(B._sq=new T3.Quaternion()),e=B._se||(B._se=new T3.Euler()),p=B._sp||(B._sp=new T3.Vector3()),one=B._s1||(B._s1=new T3.Vector3(1,1,1));let f=0;
   for(let i=0;i<n;i++){const s=L[i],x=s.x-B.sh.c[0],y=s.y-B.sh.c[1];p.set(x,zWallTop(B,x,y),-y);e.set(0,s.a||0,0);q.setFromEuler(e);const sc=1+.045*Math.min(4,Math.max(0,(s.lv|0)-1)),sv=B._ss||(B._ss=new T3.Vector3());sv.set(sc,sc,sc);M4.compose(p,q,sv);for(const m of B.snM)m.setMatrixAt(i,M4);
@@ -26301,13 +26380,21 @@ function bItemActs(B,o){try{if(o.id==null||!window.__foxMove)return '';const it=
 function bMove(B,o){const it=o&&o.id!=null&&window.__foxMove&&window.__foxMove.get(o.id);if(!it){gToast(T('Tego elementu nie da się przestawić.','This part cannot be moved.'));return;}
   B.mv={id:o.id,ox:it.x,oy:it.y,ow:it.w,od:it.d,n:0,d0:B.dist};B.sub='mv';const d=bFit(B);if(d&&d>B.dist+.2)B.dT=d;bHL(B);bMovePanel(B,fitem(o.id)||o);}
 function bMovePanel(B,o){if(!B.mv)return;const it=window.__foxMove.get(B.mv.id)||o;B.sel=o;
-  let h=bHd('↔ '+T('Przestaw: ','Move: ')+e0(itemName(o.k)),true)+'<p>'+T('Dotknij ziemi tam, gdzie ma stanąć. Strzałki przesuwają o ćwierć kwadratu w stronę, którą widzisz.','Tap the ground where it should stand. The arrows nudge it a quarter square in the direction you see.')+'</p>';
+  let h=bHd('↔ '+T('Przestaw: ','Move: ')+e0(itemName(o.k)),true)+'<p>'+T('Złap element palcem i przeciągnij albo dotknij ziemi tam, gdzie ma stanąć. Strzałki przesuwają o ćwierć kwadratu.','Grab the part and drag it, or tap the ground where it should stand. The arrows nudge it by a quarter square.')+'</p>';
   const a=(d,t,l)=>'<button type="button" data-r="nud" data-d="'+d+'" aria-label="'+l+'">'+t+'</button>';
   h+='<div class="b3Pad">'+a('l','←',T('W lewo','Left'))+a('u','↑',T('W górę','Up'))+a('d','↓',T('W dół','Down'))+a('r','→',T('W prawo','Right'))+(Math.abs(it.w-it.d)>.01?'<button type="button" data-r="rot" aria-label="'+T('Obróć','Rotate')+'">⟳</button>':'')+'</div>';
   h+='<div class="b3Btns">'+(B.mv.n?'<button type="button" class="tool" data-r="mvundo">↩ '+T('Cofnij','Undo')+'</button>':'')+'<button type="button" class="tool ok" data-r="mvok">✓ '+T('Gotowe','Done')+'</button></div>';
   const box=bBox(B),st=box.hidden?0:box.scrollTop;bShow(B,h);box.scrollTop=st;bMarkO(B,it);}
 function bMvRes(B,err){if(err){gToast(err);return false;}B.mv.n++;B.key=null;return true;}
 function bMvTap(B,u,v){const M=B.mv,it=M&&window.__foxMove.get(M.id);if(!it)return;const x0=it.x,y0=it.y;if(bMvRes(B,window.__foxMove.at(M.id,u-it.w/2,v-it.d/2,null,null,.75))){const n=window.__foxMove.get(M.id);if(n&&n.x===x0&&n.y===y0){B.mv.n--;return;}bPoof(B,Math.round(u),Math.round(v));}}
+/* v278: pomocnicy przeciągania: element pod palcem i punkt na ziemi */
+function bHitItem(B,X,Y){const T3=THREE,r=B.R.domElement.getBoundingClientRect(),v=new T3.Vector2((X-r.left)/r.width*2-1,-(Y-r.top)/r.height*2+1),rc=new T3.Raycaster();rc.setFromCamera(v,B.cam);
+  let best=null;for(const it of (B.items||[])){const h=rc.intersectObject(it.g,true);if(h.length&&(!best||h[0].distance<best.d))best={it,d:h[0].distance};}return best?best.it.o:null;}
+function bGroundAt(B,X,Y){const T3=THREE,r=B.R.domElement.getBoundingClientRect(),v=new T3.Vector2((X-r.left)/r.width*2-1,-(Y-r.top)/r.height*2+1),rc=new T3.Raycaster();rc.setFromCamera(v,B.cam);
+  const pt=new T3.Vector3();return rc.ray.intersectPlane(new T3.Plane(new T3.Vector3(0,1,0),0),pt)?[pt.x,-pt.z]:null;}
+function bMvDrag(B,u,v){const M=B.mv,it=M&&window.__foxMove.get(M.id);if(!it)return;const x0=it.x,y0=it.y;
+  const err=window.__foxMove.at(M.id,u-it.w/2,v-it.d/2,null,null,.5);if(err)return;
+  const n=window.__foxMove.get(M.id);if(n&&(n.x!==x0||n.y!==y0)){B.mv.n++;B.key=null;}}
 function bNudge(B,d){const M=B.mv,it=M&&window.__foxMove.get(M.id);if(!it)return;const T3=THREE,cx=it.x+it.w/2,cy=it.y+it.d/2;
   const P=(x,y)=>{const v=new T3.Vector3(x,0,-y).project(B.cam);return [v.x*innerWidth,-v.y*innerHeight];};
   const c=P(cx,cy),ex=P(cx+1,cy),ny=P(cx,cy+1),sx=[ex[0]-c[0],ex[1]-c[1]],sy=[ny[0]-c[0],ny[1]-c[1]];
@@ -26458,7 +26545,7 @@ function lightStep(B,now){
    panel 🎥: przesuń ▲▼◀▶, obrót ⟲⟳, przybliż ＋－, pochylenie ⤒⤓, 🎯 wróć do środka; klawiatura: strzałki/WASD, Q/E, R/F, +/-, 0. */
 function bindCtl(B){
   if(!document.getElementById('b3PadCss')){const st=document.createElement('style');st.id='b3PadCss';st.textContent='#b3Wrap .b3Pad{position:absolute;right:calc(env(safe-area-inset-right,0px) + 8px);top:calc(env(safe-area-inset-top,0px) + 112px);display:grid;grid-template-columns:repeat(3,44px);gap:6px;padding:7px;border-radius:16px;background:rgba(14,16,14,.5);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);touch-action:none;z-index:3}#b3Wrap .b3Pad[hidden]{display:none}#b3Wrap .b3Toast{width:max-content;z-index:4}#b3Wrap.b3PadOn .b3Toast{left:12px;transform:none;max-width:calc(100% - 196px - env(safe-area-inset-right,0px));text-align:left}@media (max-height:520px) and (orientation:landscape){#b3Wrap .b3Pad{top:calc(env(safe-area-inset-top,0px) + 60px);grid-template-columns:repeat(4,44px);grid-template-areas:"tu u zi rl" "l c r ." "td d zo rr"}#b3Wrap .b3Pad>span{display:none}#b3Wrap .b3Pad [data-cam=tu]{grid-area:tu}#b3Wrap .b3Pad [data-cam=u]{grid-area:u}#b3Wrap .b3Pad [data-cam=zi]{grid-area:zi}#b3Wrap .b3Pad [data-cam=rl]{grid-area:rl}#b3Wrap .b3Pad [data-cam=l]{grid-area:l}#b3Wrap .b3Pad [data-cam=c]{grid-area:c}#b3Wrap .b3Pad [data-cam=r]{grid-area:r}#b3Wrap .b3Pad [data-cam=td]{grid-area:td}#b3Wrap .b3Pad [data-cam=d]{grid-area:d}#b3Wrap .b3Pad [data-cam=zo]{grid-area:zo}#b3Wrap .b3Pad [data-cam=rr]{grid-area:rr}#b3Wrap.b3PadOn .b3Toast{max-width:calc(100% - 250px - env(safe-area-inset-right,0px))}}#b3Wrap .b3Pad button{min-width:44px;min-height:44px;width:44px;height:44px;padding:0;font-size:19px;line-height:1;background:rgba(255,255,255,.1);box-shadow:none;border:1px solid rgba(255,255,255,.16);-webkit-user-select:none;user-select:none;touch-action:none}#b3Wrap .b3Pad button:active{background:rgba(242,193,78,.45)}#b3Wrap .b3Pad button:focus-visible{outline:3px solid #f2c14e;outline-offset:1px}';document.head.appendChild(st);}
-  const T3=THREE,cv=B.R.domElement,P=new Map();let pin=0,moved=0,down=null,mid=null,mpan=false;
+  const T3=THREE,cv=B.R.domElement,P=new Map();let pin=0,moved=0,down=null,mid=null,mpan=false,lp=0,drg=false,drT=0,drX=-9e9,drY=-9e9;
   const zmin=()=>Math.max(1.6,B.span*.3),zmax=()=>zMaxD(B),EL0=.12,EL1=1.45;
   B.pan=B.pan||new T3.Vector3();
   const clampPan=()=>{const E=B.ext,c0=B.ctr0;if(E&&c0){B.pan.set(Math.max(E.U0-c0.x,Math.min(E.U1-c0.x,B.pan.x)),0,Math.max(-E.V1-c0.z,Math.min(-E.V0-c0.z,B.pan.z)));B.ctr.copy(c0).add(B.pan);}};
@@ -26487,14 +26574,21 @@ function bindCtl(B){
   cv.addEventListener('contextmenu',e=>e.preventDefault());
   cv.addEventListener('pointerdown',e=>{P.set(e.pointerId,[e.clientX,e.clientY]);try{cv.setPointerCapture(e.pointerId);}catch(er){}touch();moved=0;down=[e.clientX,e.clientY,performance.now()];
     mpan=e.pointerType==='mouse'&&(e.button===2||e.button===1||e.shiftKey);
+    /* v278: przeciąganie elementów bazy – przytrzymaj element (ok. 0,4 s) i przeciągnij; w trybie „Przestaw” wystarczy złapać przesuwany element */
+    clearTimeout(lp);drg=false;drX=drY=-9e9;
+    if(P.size===1&&!mpan&&!B.dm&&!B.qb){const sx=e.clientX,sy=e.clientY,go=o=>{if(!o||o.id==null||!window.__foxMove||!window.__foxMove.get(o.id))return false;if(!B.mv||B.mv.id!==o.id)bMove(B,o);drg=true;moved=99;try{navigator.vibrate&&navigator.vibrate(15);}catch(er){}return true;};
+      if(B.mv){if(go(bHitItem(B,sx,sy)&&bHitItem(B,sx,sy).id===B.mv.id?bHitItem(B,sx,sy):null))return;}
+      else lp=setTimeout(()=>{if(P.size!==1||moved>=8||B.mv||B.dm||B.qb)return;go(bHitItem(B,sx,sy));},380);}
     if(P.size===2){const v=[...P.values()];pin=Math.hypot(v[0][0]-v[1][0],v[0][1]-v[1][1]);mid=[(v[0][0]+v[1][0])/2,(v[0][1]+v[1][1])/2];}});
   cv.addEventListener('pointermove',e=>{if(!P.has(e.pointerId))return;const o=P.get(e.pointerId);const dx=e.clientX-o[0],dy=e.clientY-o[1];P.set(e.pointerId,[e.clientX,e.clientY]);touch();
+    if(drg&&P.size===1){const nw=performance.now();if(nw-drT>110){const g=bGroundAt(B,e.clientX,e.clientY);if(g&&(Math.abs(g[0]-drX)>.2||Math.abs(g[1]-drY)>.2)){drT=nw;drX=g[0];drY=g[1];bMvDrag(B,g[0],g[1]);}}return;}
+    if(!drg&&lp&&Math.abs(e.clientX-(down?down[0]:e.clientX))+Math.abs(e.clientY-(down?down[1]:e.clientY))>9){clearTimeout(lp);lp=0;}
     if(P.size===2){const v=[...P.values()],d=Math.hypot(v[0][0]-v[1][0],v[0][1]-v[1][1]),m=[(v[0][0]+v[1][0])/2,(v[0][1]+v[1][1])/2];
       if(pin>0)B.dist=Math.max(zmin(),Math.min(zmax(),B.dist*pin/d));pin=d;if(mid)panBy(m[0]-mid[0],m[1]-mid[1]);mid=m;moved=9;return;}
     if(Math.abs(dx)+Math.abs(dy)>0)moved+=Math.abs(dx)+Math.abs(dy);
     if(mpan){panBy(dx,dy);return;}
     B.az-=dx*.006;B.el=Math.max(EL0,Math.min(EL1,B.el+dy*.004));});
-  const up=e=>{P.delete(e.pointerId);if(P.size<2){pin=0;mid=null;}if(!P.size)mpan=false;if(down&&moved<8&&performance.now()-down[2]<450&&e.type==='pointerup')pick(B,e.clientX,e.clientY);down=null;};
+  const up=e=>{clearTimeout(lp);lp=0;if(drg){drg=false;moved=99;try{B.key=null;if(B.mv)bMovePanel(B,fitem(B.mv.id)||B.sel);}catch(er){}}P.delete(e.pointerId);if(P.size<2){pin=0;mid=null;}if(!P.size)mpan=false;if(down&&moved<8&&performance.now()-down[2]<450&&e.type==='pointerup')pick(B,e.clientX,e.clientY);down=null;};
   cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
   cv.addEventListener('wheel',e=>{e.preventDefault();zoomBy(1+Math.sign(e.deltaY)*.1);},{passive:false});
   let lastPT='';cv.addEventListener('pointerdown',e=>{lastPT=e.pointerType;},true);
