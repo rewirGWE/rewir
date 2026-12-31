@@ -1,0 +1,4 @@
+Modele 3D portu (pliki .glb): vinish.dev, licencja CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
+Modele: beach-house, fence, floating-pontoon, gate, harbor-capstan, harbor-master-hut, piled-timber-pier, razor-wire-fence, rowboat.
+Zmiany: uproszczono siatkę modeli razor-wire-fence, rowboat, floating-pontoon i beach-house (mniej trojkatow, pod telefon).
+GLTFLoader.js: three.js r128, licencja MIT (https://github.com/mrdoob/three.js).
